@@ -136,6 +136,7 @@ INIT_FROM        = "auto"
 # for cases where SIMPLEC oscillates (Mach 0.5). Same mesh, boundary conditions and monitors.
 SOLVER           = "simple"
 SOLVER_APP       = {"simple": "rhoSimpleFoam", "lts": "rhoPimpleFoam"}
+TRANSONIC        = None          # None = as the template fvSolution (yes); True / False overrides it
 
 # Stopping: all of these must stay within the given band (max - min) over the final window
 ASYMPTOTE = {
@@ -198,7 +199,8 @@ def main():
     if first_order:
         copy_schemes("fvSchemes.firstOrder", case)
     write_json(case, {"case": os.path.abspath(case), "flow": flow, "mesh": read_json(mesh_dir),
-                      "init_from": init_from, "solver": SOLVER_APP[SOLVER], "first_order_iters": FIRST_ORDER_ITERS if first_order else 0})
+                      "init_from": init_from, "solver": SOLVER_APP[SOLVER], "first_order_iters": FIRST_ORDER_ITERS if first_order else 0,
+                      "transonic": TRANSONIC is not False})
 
     print(f"[2/4] Solving ({SOLVER_APP[SOLVER]}{', local time stepping' if SOLVER == 'lts' else ''}) ...")
     t0 = time.perf_counter()
@@ -589,6 +591,8 @@ def prepare_case(case, mesh_dir, f):
         sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
         # no dp/dt source in the energy equation (rhoSimpleFoam has none; with local time steps it is a per-cell artefact)
         sub(os.path.join(case, "constant", "thermophysicalProperties"), r"^thermoType", "dpdt            no;\n\nthermoType")
+    if TRANSONIC is not None:
+        sub(os.path.join(case, "system", "fvSolution"), r"^(\s*transonic\s+)\w+;", rf"\g<1>{'yes' if TRANSONIC else 'no'};")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
 
     path = lambda *p: os.path.join(case, *p)
@@ -1074,6 +1078,8 @@ def parse_args(argv):
     ap.add_argument("--tag", help="suffix of the case directory name, e.g. '_stage1' (default none)")
     ap.add_argument("--solver", choices=tuple(SOLVER_APP), help="'simple' = steady rhoSimpleFoam, 'lts' = "
                                         f"rhoPimpleFoam with local time stepping (default {SOLVER})")
+    ap.add_argument("--transonic", choices=("yes", "no"), help="transonic pressure equation (default: as the template, yes)")
+    ap.add_argument("--ramp-iters", type=int, help=f"back-pressure ramp length on a freestream start (default {RAMP_ITERS})")
     ap.add_argument("--post-only", metavar="CASE", help="redo the reports, monitor plots and summary of a finished "
                                                        "case from its monitor files (no mesh, solve or ParaView)")
     a = ap.parse_args(argv)
@@ -1092,6 +1098,10 @@ def parse_args(argv):
         g["CASE_TAG"] = a.tag
     if a.init_from is not None:
         g["INIT_FROM"] = None if a.init_from.lower() == "none" else a.init_from
+    if a.transonic is not None:
+        g["TRANSONIC"] = a.transonic == "yes"
+    if a.ramp_iters is not None:
+        g["RAMP_ITERS"] = a.ramp_iters
     return a.post_only
 
 if __name__ == "__main__":
