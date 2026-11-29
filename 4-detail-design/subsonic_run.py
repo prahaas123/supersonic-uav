@@ -130,6 +130,7 @@ LOCATION_IN_MESH = (-6.0123, 6.0123, 6.0123)   # any point in the fluid with y >
 CASE_TEMPLATE    = os.path.join(HERE, "case_template_subsonic")
 NP               = 100           # MPI processes
 MAX_ITERATIONS   = 20000         # SIMPLE iteration cap
+CASE_TAG         = ""            # appended to the case directory name (e.g. "_stage1" of a two-stage run)
 WRITE_INTERVAL   = 1000          # [iterations] field writes (the last two are kept)
 MONITOR_INTERVAL = 10            # iterations between monitor samples
 POLL_S           = 120           # [s] between stopping-criterion checks while the solver runs
@@ -199,13 +200,15 @@ def main():
             print(f"[mesh] done in {time.perf_counter() - t0:.0f} s")
 
     # 2. Case
-    case = f"./detail_M{MACH:g}_a{ALPHA_DEG:g}_b{BETA_DEG:g}_h{ALTITUDE_M / 1000:g}"
+    case = f"./detail_M{MACH:g}_a{ALPHA_DEG:g}_b{BETA_DEG:g}_h{ALTITUDE_M / 1000:g}{CASE_TAG}"
     print(f"\n{'=' * 60}\n {os.path.basename(case)}\n{'=' * 60}")
     print("[1/4] Copying the mesh and writing the flow condition ...")
     prepare_case(case, mesh_dir, flow)
     src = find_init_source(case, mesh_dir)
     init_from = initialise_from(case, *src) if src else None
     write_outlet_pressure(case, flow, ramp=not init_from)
+    if SOLVER == "lts" and not init_from:
+        fix_exhaust_1d(case)
     first_order = not init_from and FIRST_ORDER_ITERS > 0
     if first_order:
         copy_schemes("fvSchemes.firstOrder", case)
@@ -463,6 +466,16 @@ def write_text(path, text):
     with open(path, "w") as fh:
         fh.write(text)
 
+def fix_exhaust_1d(case):
+    """LTS freestream start only: exhaust held at the 1D exit state, velocity from the fixed 1D density (no
+    'rhoLTS' field, so flowRateInletVelocity falls back to rhoInlet) and the 1D static temperature. With the cell
+    density and totalTemperature the exit ran away under LTS from the freestream (hot cell -> low rho -> faster
+    jet -> hotter, a 4000 K / Mach 2e4 sheet on the exit face, Mach 0.5, Nov 2026). A case started from another
+    solution (the two-stage run) keeps the template exhaust, as the rhoSimpleFoam cases."""
+    sub(os.path.join(case, "0", "U"), r"(exhaust\s*\{[^}]*?rho\s+)rho;", r"\1rhoLTS;")
+    sub(os.path.join(case, "0", "T"), r"exhaust\s*\{[^}]*\}",
+        "exhaust\n    {\n        type            fixedValue;\n        value           uniform $TExhaust;\n    }")
+
 def copy_schemes(name, case):
     """Template fvSchemes variant -> case/system/fvSchemes, with the local-time-stepping ddt for --solver lts."""
     dst = os.path.join(case, "system", "fvSchemes")
@@ -600,13 +613,6 @@ def prepare_case(case, mesh_dir, f):
         shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSolution.lts"), os.path.join(case, "system", "fvSolution"))
         copy_schemes("fvSchemes", case)
         sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
-        # Exhaust held at the 1D exit state: velocity from the fixed 1D density (no 'rhoLTS' field, so
-        # flowRateInletVelocity falls back to rhoInlet) and the 1D static temperature. With the cell density
-        # and totalTemperature the exit ran away under LTS: hot cell -> low rho -> faster jet -> hotter, the
-        # plume stuck as a 4000 K / Mach 2e4 sheet on the exit face and the time step collapsed (Mach 0.5, Nov 2026)
-        sub(os.path.join(case, "0", "U"), r"(exhaust\s*\{[^}]*?rho\s+)rho;", r"\1rhoLTS;")
-        sub(os.path.join(case, "0", "T"), r"exhaust\s*\{[^}]*\}",
-            "exhaust\n    {\n        type            fixedValue;\n        value           uniform $TExhaust;\n    }")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
 
     path = lambda *p: os.path.join(case, *p)
@@ -1096,6 +1102,8 @@ def parse_args(argv):
     ap.add_argument("--p-back", help=f"outlet back pressure: a value [Pa] or '1d' (default {P_BACK or '1d'})")
     ap.add_argument("--init-from", help="initial field: 'auto', 'none' or a finished case directory "
                                         f"(default {INIT_FROM})")
+    ap.add_argument("--max-iter", type=int, help=f"iteration cap (default {MAX_ITERATIONS})")
+    ap.add_argument("--tag", help="suffix of the case directory name, e.g. '_stage1' (default none)")
     ap.add_argument("--solver", choices=tuple(SOLVER_APP), help="'simple' = steady rhoSimpleFoam, 'lts' = "
                                         f"rhoPimpleFoam with local time stepping (default {SOLVER})")
     ap.add_argument("--post-only", metavar="CASE", help="redo the reports, monitor plots and summary of a finished "
@@ -1110,6 +1118,10 @@ def parse_args(argv):
         g["P_BACK"] = None if a.p_back.lower() == "1d" else float(a.p_back)
     if a.solver is not None:
         g["SOLVER"] = a.solver
+    if a.max_iter is not None:
+        g["MAX_ITERATIONS"] = a.max_iter
+    if a.tag is not None:
+        g["CASE_TAG"] = a.tag
     if a.init_from is not None:
         g["INIT_FROM"] = None if a.init_from.lower() == "none" else a.init_from
     return a.post_only
