@@ -1079,6 +1079,7 @@ def parse_args(argv):
     ap.add_argument("--solver", choices=tuple(SOLVER_APP), help="'simple' = steady rhoSimpleFoam, 'lts' = "
                                         f"rhoPimpleFoam with local time stepping (default {SOLVER})")
     ap.add_argument("--transonic", choices=("yes", "no"), help="transonic pressure equation (default: as the template, yes)")
+    ap.add_argument("--exhaust-t0", type=float, help=f"exhaust total temperature [K] (default {T0_EXHAUST:g})")
     ap.add_argument("--ramp-iters", type=int, help=f"back-pressure ramp length on a freestream start (default {RAMP_ITERS})")
     ap.add_argument("--post-only", metavar="CASE", help="redo the reports, monitor plots and summary of a finished "
                                                        "case from its monitor files (no mesh, solve or ParaView)")
@@ -1102,6 +1103,8 @@ def parse_args(argv):
         g["TRANSONIC"] = a.transonic == "yes"
     if a.ramp_iters is not None:
         g["RAMP_ITERS"] = a.ramp_iters
+    if a.exhaust_t0 is not None:
+        g["T0_EXHAUST"] = a.exhaust_t0
     return a.post_only
 
 if __name__ == "__main__":
