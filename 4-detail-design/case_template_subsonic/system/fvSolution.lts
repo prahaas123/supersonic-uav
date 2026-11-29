@@ -47,7 +47,10 @@ solvers
 PIMPLE
 {
     momentumPredictor   yes;
-    nOuterCorrectors    1;
+    // 3 outer passes per step, under-relaxed except the last: the step is converged closer to implicit, as
+    // rhoSimpleFoam's relaxation (stable at the exhaust lip). With 1 pass the cells just outside the nozzle lip
+    // (jet at 742 m/s against the base flow) ran away to 4000 K, 1770 m/s by step 12 (Mach 0.5, Nov 2026)
+    nOuterCorrectors    3;
     nCorrectors         2;
     nNonOrthogonalCorrectors 1;
     // compressible pressure equation as in the steady setup (Mach 0.83 hot exhaust jet, supersonic pockets)
@@ -61,19 +64,26 @@ PIMPLE
     // maxCo 0.2 (as the angledDuctLTS tutorial): the step is sum|phi| / (2 maxCo rho V), so at 0.5 a cell with
     // outflow on every face loses its whole mass in one step. The freestream start has such cells just behind
     // walls: rho = 0 and a divide-by-zero in nu() at iteration 1 (Mach 0.5, Nov 2026). At 0.2 at most 40 %.
-    maxCo                   0.2;
+    // 0.1: halved again for the exhaust-lip runaway above
+    maxCo                   0.1;
     rDeltaTSmoothingCoeff   0.05;
     rDeltaTDampingCoeff     0.5;
     alphaTemp               0.05;
     maxDeltaT               1;
 }
 
-// one outer corrector per step: the time term does the under-relaxation (factors of 1 on the final pass)
+// outer passes relaxed, the final pass not (p as rhoPimpleFoam tutorials with outer correctors)
 relaxationFactors
 {
+    fields
+    {
+        p               0.5;
+        pFinal          1;
+    }
     equations
     {
-        ".*"            1;
+        "(U|h|k|omega)"     0.7;
+        ".*Final"         1;
     }
 }
 
