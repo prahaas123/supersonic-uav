@@ -600,6 +600,13 @@ def prepare_case(case, mesh_dir, f):
         shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSolution.lts"), os.path.join(case, "system", "fvSolution"))
         copy_schemes("fvSchemes", case)
         sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
+        # Exhaust held at the 1D exit state: velocity from the fixed 1D density (no 'rhoLTS' field, so
+        # flowRateInletVelocity falls back to rhoInlet) and the 1D static temperature. With the cell density
+        # and totalTemperature the exit ran away under LTS: hot cell -> low rho -> faster jet -> hotter, the
+        # plume stuck as a 4000 K / Mach 2e4 sheet on the exit face and the time step collapsed (Mach 0.5, Nov 2026)
+        sub(os.path.join(case, "0", "U"), r"(exhaust\s*\{[^}]*?rho\s+)rho;", r"\1rhoLTS;")
+        sub(os.path.join(case, "0", "T"), r"exhaust\s*\{[^}]*\}",
+            "exhaust\n    {\n        type            fixedValue;\n        value           uniform $TExhaust;\n    }")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
 
     path = lambda *p: os.path.join(case, *p)
