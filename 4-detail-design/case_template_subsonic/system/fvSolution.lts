@@ -57,8 +57,11 @@ PIMPLE
     pMaxFactor          3;
 
     // local time step: Courant number per cell, smoothed between neighbours (0.05 as in the supersonic
-    // template), damped against fast growth, and limited where the temperature changes fast (hot plume)
-    maxCo                   0.5;
+    // template), damped against fast growth, and limited where the temperature changes fast (hot plume).
+    // maxCo 0.2 (as the angledDuctLTS tutorial): the step is sum|phi| / (2 maxCo rho V), so at 0.5 a cell with
+    // outflow on every face loses its whole mass in one step. The freestream start has such cells just behind
+    // walls: rho = 0 and a divide-by-zero in nu() at iteration 1 (Mach 0.5, Nov 2026). At 0.2 at most 40 %.
+    maxCo                   0.2;
     rDeltaTSmoothingCoeff   0.05;
     rDeltaTDampingCoeff     0.5;
     alphaTemp               0.05;
