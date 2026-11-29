@@ -616,6 +616,10 @@ def prepare_case(case, mesh_dir, f):
         shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSolution.lts"), os.path.join(case, "system", "fvSolution"))
         copy_schemes("fvSchemes", case)
         sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
+        # no dp/dt source in the energy equation (rhoPimpleFoam default yes, rhoSimpleFoam has none): with local
+        # time steps it is a per-cell artefact, and it vanishes at the steady state anyway. With it a cell at
+        # the plume front still clipped T at 4000 K from the stage-1 field (Mach 0.5, Nov 2026).
+        sub(os.path.join(case, "constant", "thermophysicalProperties"), r"^thermoType", "dpdt            no;\n\nthermoType")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
 
     path = lambda *p: os.path.join(case, *p)
