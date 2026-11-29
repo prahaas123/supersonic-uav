@@ -9,7 +9,6 @@ paraview.simple._DisableFirstRenderCameraReset()
 # Run this script with: export PYTHONPATH="/usr/lib/python3/dist-packages:$PYTHONPATH"
 # Then execute: LIBGL_ALWAYS_SOFTWARE=1 pvbatch --force-offscreen-rendering post_process.py run_alpha_0.foam images
 
-# Camera view configuration
 FOCAL_POINT = [1.4, 0.0, 0.0]
 VIEW_SIZE_HIRES = [3840, 2160]
 VIEW_SIZE_STANDARD = [3840, 2160]
@@ -71,12 +70,10 @@ VORT_ISO = [100.0, 1000.0, 10000.0]   # Vorticity magnitude isovalues [1/s], nes
 # Box around the UAV for the vorticity gradient
 VORT_BOX = {"position": [-0.5, 0.0, -0.5], "length": [3.5, 1.2, 1.0]}
 
-# Validate inputs
 if len(sys.argv) < 3:
     print("Usage: pvbatch script_name.py <path_to_your_openfoam_file> <folder_to_save_images>")
     sys.exit(1)
 
-# Parse inputs
 input_filepath = sys.argv[1]
 job_directory = sys.argv[2]
 base_case_dir = os.path.dirname(input_filepath)
@@ -387,7 +384,6 @@ def print_and_plot_stats():
     with open(metrics_path, "w") as fh:
         json.dump(m, fh, indent=2)
 
-    # Convergence plots
     try:
         import matplotlib.pyplot as plt
 

@@ -15,9 +15,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# =====================================================================================================
 # INPUTS
-# =====================================================================================================
 MACH       = 0.5                 # freestream Mach number, 0 < MACH < 1
 ALPHA_DEG  = 0.0                 # angle of attack [deg]
 BETA_DEG   = 0.0                 # sideslip [deg], > 0 = wind from starboard
@@ -27,9 +25,7 @@ CG         = (0.78, 0.0, 0.0)    # moment reference point / CG (x, y, z) [m], bo
 # Mach, alpha, beta, altitude, the back pressure (P_BACK) and the initial field (INIT_FROM) can also be given
 # on the command line, e.g.  python3 subsonic_detail_run.py --mach 0.8 --alpha 4 --altitude 5000
 
-# =====================================================================================================
 # ASSUMED VALUES
-# =====================================================================================================
 # --- gas
 GAMMA         = 1.4              # constant cp air, also used for the exhaust
 R_GAS         = 287.05           # [J/kg/K]
@@ -64,11 +60,8 @@ PT_RECOVERY_EST    = 0.97        # subsonic engine-face p0 / p0_inf assumed for 
 CAPTURE_AREA       = 0.0031225   # [m2] inlet capture area (0-results/inlet_design_39/metrics.json),
                                  # for the reported mass flow ratio only
 P_BACK             = None        # outlet static pressure: a value [Pa], or None = 1D value above
-RAMP_ITERS         = 500         # the back pressure ramps down to P_BACK over these iterations (freestream
-P_START_FRAC       = 0.2         # start only) from p0_face - P_START_FRAC * (p0_face - P_BACK), as
-                                 # supersonic_detail_run.py and 3-inlet-design. Starting at p_inf instead
-                                 # choked the duct (supersonic from the lip to the outlet, Mach 1.46) and
-                                 # diverged at Mach 0.9 (local test, Nov 2026)
+RAMP_ITERS         = 500         # freestream start only: the back pressure ramps down to P_BACK over these
+P_START_FRAC       = 0.2         # iterations, from p0_face - P_START_FRAC * (p0_face - P_BACK) (starting at p_inf chokes the duct)
 RECOVERY_TOL       = 0.01        # summary flags |recovery - PT_RECOVERY_EST| above this
 
 # --- exhaust: convergent nozzle of the CAD exhaust area. The 1D exit Mach number at the ambient pressure
@@ -78,9 +71,7 @@ RECOVERY_TOL       = 0.01        # summary flags |recovery - PT_RECOVERY_EST| ab
 # --- walls
 WALL_TEMPERATURE = None          # None = adiabatic, a value [K] = isothermal walls
 
-# =====================================================================================================
 # GEOMETRY AND MESH (the mesh does not depend on the flow condition and is reused between runs)
-# =====================================================================================================
 GEOMETRY   = os.path.join(HERE, "uav.stl")     # ASCII, one solid per named face (GEOMETRY_SOLIDS), metres
 GEOMETRY_SOLIDS = ("airframe", "inlet_lip", "inlet_duct", "extension", "outlet", "exhaust")
 HALF_MODEL = None                # None: half model (symmetry plane y = 0) when BETA_DEG == 0, else full
@@ -124,9 +115,7 @@ PRISM_MIN_REL        = 0.5       # snappyHexMesh removes stacks thinner than thi
 
 LOCATION_IN_MESH = (-6.0123, 6.0123, 6.0123)   # any point in the fluid with y > 0
 
-# =====================================================================================================
 # RUN CONTROL
-# =====================================================================================================
 CASE_TEMPLATE    = os.path.join(HERE, "case_template_subsonic")
 NP               = 100           # MPI processes
 MAX_ITERATIONS   = 20000         # SIMPLE iteration cap
@@ -144,7 +133,7 @@ FIRST_ORDER_ITERS = 500
 INIT_FROM        = "auto"
 # Solver: "simple" = steady rhoSimpleFoam (SIMPLEC, system/fvSolution; Mach 0.1-0.3 and 0.9 converged on it);
 # "lts" = pseudo-transient rhoPimpleFoam with local time stepping (system/fvSolution.lts, ddt localEuler),
-# for cases where SIMPLEC oscillates (Mach 0.5, Nov 2026). Same mesh, boundary conditions and monitors.
+# for cases where SIMPLEC oscillates (Mach 0.5). Same mesh, boundary conditions and monitors.
 SOLVER           = "simple"
 SOLVER_APP       = {"simple": "rhoSimpleFoam", "lts": "rhoPimpleFoam"}
 
@@ -154,14 +143,12 @@ ASYMPTOTE = {
     "CL":            5.0e-4,
     "Cm_pitch":      5.0e-4,
     "mdot_engine_face": 1.0e-2,  # RELATIVE to the 1D engine-face mass flow (that scales with the
-                                 # freestream pressure); the free variable, the back pressure is imposed.
-                                 # 1 %: Mach 0.2 (Nov 2026) swung 0.6 % with its 1000-iteration means flat to 0.02 %
+                                 # freestream pressure); the free variable, the back pressure is imposed
 }
 ASYMPTOTE_RELATIVE      = ("mdot_engine_face",)
 # Low-q floor: a coefficient band is never asked to be tighter than these forces (complete aircraft) over
 # q_inf S_REF (the moment over q_inf S_REF C_REF). At Mach 0.1 one drag count is 0.035 N, below the ~200-iteration
-# wiggle of a settled solution: Nov 2026 runs, Mach 0.1 bands 1.4 N drag, 6.0 N lift, 2.0 N m with the 1000-iteration
-# means steady to 0.1 N, 0.7 N, 0.2 N m. The floors govern up to Mach 0.9 (qS 6300 N, 1 drag count 0.63 N).
+# wiggle of a settled solution, so the floors govern up to Mach 0.9.
 ASYMPTOTE_FORCE_FLOOR   = {"CD": 2.0, "CL": 8.0, "Cm_pitch": 2.5}   # [N, N, N m]
 ASYMPTOTE_WINDOW        = 1500   # [iterations]
 ASYMPTOTE_MIN_ITER      = 4000   # no check before this iteration
@@ -169,9 +156,7 @@ ASYMPTOTE_MIN_ITER_INIT = 2000   # the same, for a case started from another cas
 
 WALL_PATCHES = ("airframe", "inlet_lip", "inlet_duct")   # vehicle walls; the extension wall is the engine's
 
-# =====================================================================================================
 # Driver
-# =====================================================================================================
 
 def main():
     half = BETA_DEG == 0.0 if HALF_MODEL is None else bool(HALF_MODEL)
@@ -199,7 +184,6 @@ def main():
                                   **mesh_stats(mesh_dir)})
             print(f"[mesh] done in {time.perf_counter() - t0:.0f} s")
 
-    # 2. Case
     case = f"./detail_M{MACH:g}_a{ALPHA_DEG:g}_b{BETA_DEG:g}_h{ALTITUDE_M / 1000:g}{CASE_TAG}"
     print(f"\n{'=' * 60}\n {os.path.basename(case)}\n{'=' * 60}")
     print("[1/4] Copying the mesh and writing the flow condition ...")
@@ -209,16 +193,13 @@ def main():
     write_outlet_pressure(case, flow, ramp=not init_from)
     if SOLVER == "lts" and not init_from:
         fix_exhaust_1d(case)
-    # LTS from a stage-1 field also starts on first order: that field is first-order (250 < FIRST_ORDER_ITERS)
-    # with the plume front still moving, and switching to second order at once overshot T > 4000 K at the
-    # front on the plume axis (x 2.38 m, 1 m behind the exhaust) in the first step (Mach 0.5, Nov 2026)
+    # an LTS run restarted from the first-order stage-1 field also starts on first order
     first_order = FIRST_ORDER_ITERS > 0 and (not init_from or SOLVER == "lts")
     if first_order:
         copy_schemes("fvSchemes.firstOrder", case)
     write_json(case, {"case": os.path.abspath(case), "flow": flow, "mesh": read_json(mesh_dir),
                       "init_from": init_from, "solver": SOLVER_APP[SOLVER], "first_order_iters": FIRST_ORDER_ITERS if first_order else 0})
 
-    # 3. Solve
     print(f"[2/4] Solving ({SOLVER_APP[SOLVER]}{', local time stepping' if SOLVER == 'lts' else ''}) ...")
     t0 = time.perf_counter()
     stop_reason = solve(case, flow)
@@ -228,7 +209,6 @@ def main():
         print(f"Error: {stop_reason}")
         return 1
 
-    # 4. Reports, plots, images
     print("[3/4] Reports and monitor plots ...")
     hist = histories(case, flow)
     m.update(reports(case, flow, hist))
@@ -245,9 +225,7 @@ def main():
         fh.write(text)
     return 0 if m["converged"] else 2
 
-# =====================================================================================================
 # Flow condition
-# =====================================================================================================
 
 def isa_atmosphere(h):
     g0, T_sl, p_sl, lapse, h_tp, R = 9.80665, 288.15, 101325.0, -0.0065, 11000.0, 287.05287
@@ -382,9 +360,7 @@ def back_pressure_source(f):
     return (f"1D at the design engine-face Mach {f['mach_engine_face_1d']:.3f} with PT_RECOVERY_EST "
             f"{f['pt_recovery_est']:.4f}")
 
-# =====================================================================================================
 # Geometry
-# =====================================================================================================
 
 def geometry_info(path):
     # Area and mean outward normal of each solid of an ASCII STL (one solid per named face)
@@ -437,9 +413,7 @@ def wall_pressure_terms(geo, cg):
             # a closed STL sums to zero; what is left bounds the error of the p_inf term
             "stl_closure_area": float(np.linalg.norm(np.sum(list(va.values()), axis=0)))}
 
-# =====================================================================================================
 # Mesh
-# =====================================================================================================
 
 def level(size):
     n = math.log2(BASE_SIZE / size)
@@ -473,8 +447,7 @@ def fix_exhaust_1d(case):
     """LTS freestream start only: exhaust held at the 1D exit state, velocity from the fixed 1D density (no
     'rhoLTS' field, so flowRateInletVelocity falls back to rhoInlet) and the 1D static temperature. With the cell
     density and totalTemperature the exit ran away under LTS from the freestream (hot cell -> low rho -> faster
-    jet -> hotter, a 4000 K / Mach 2e4 sheet on the exit face, Mach 0.5, Nov 2026). A case started from another
-    solution (the two-stage run) keeps the template exhaust, as the rhoSimpleFoam cases."""
+    jet -> hotter). A case started from another solution (the two-stage run) keeps the template exhaust."""
     sub(os.path.join(case, "0", "U"), r"(exhaust\s*\{[^}]*?rho\s+)rho;", r"\1rhoLTS;")
     sub(os.path.join(case, "0", "T"), r"exhaust\s*\{[^}]*\}",
         "exhaust\n    {\n        type            fixedValue;\n        value           uniform $TExhaust;\n    }")
@@ -596,9 +569,7 @@ def mesh_stats(c):
             "max_skewness": find(r"Max skewness = ([-+0-9.eE]+)"),
             "checkMesh_ok": "Mesh OK." in text}
 
-# =====================================================================================================
 # Case
-# =====================================================================================================
 
 def prepare_case(case, mesh_dir, f):
     shutil.rmtree(case, ignore_errors=True)
@@ -616,9 +587,7 @@ def prepare_case(case, mesh_dir, f):
         shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSolution.lts"), os.path.join(case, "system", "fvSolution"))
         copy_schemes("fvSchemes", case)
         sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
-        # no dp/dt source in the energy equation (rhoPimpleFoam default yes, rhoSimpleFoam has none): with local
-        # time steps it is a per-cell artefact, and it vanishes at the steady state anyway. With it a cell at
-        # the plume front still clipped T at 4000 K from the stage-1 field (Mach 0.5, Nov 2026).
+        # no dp/dt source in the energy equation (rhoSimpleFoam has none; with local time steps it is a per-cell artefact)
         sub(os.path.join(case, "constant", "thermophysicalProperties"), r"^thermoType", "dpdt            no;\n\nthermoType")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
 
@@ -626,7 +595,8 @@ def prepare_case(case, mesh_dir, f):
     v = lambda x: f"{x:.8g}"
     sym = f["symmetry_factor"]
     r = f["engine_face_radius"]
-    # half sizes of the box that bounds the engine-face plane. The bounds keep the cut cells whose centres lie inside, so the x half size must exceed half the largest duct cell: at 1 mm only a near-wall ring of the finer cells was sampled (25 % of the face area, detail_M1.5_a0_b0, Nov 2026)
+    # half sizes of the box that bounds the engine-face plane; the x half size must exceed half the largest duct cell,
+    # or only a near-wall ring of the finer cells is sampled
     ef_box = (0.5 * r, 1.1 * r, 1.1 * r)
     write_text(path("0", "include", "flowVars"), "\n".join([
         "// Written by subsonic_detail_run.py",
@@ -662,8 +632,7 @@ def prepare_case(case, mesh_dir, f):
     write_text(path("system", "include", "caseVars"), "\n".join([
         "// Written by subsonic_detail_run.py",
         f"tEnd            {MAX_ITERATIONS};",
-        # capped at tEnd: stopAt endTime writes nothing unless tEnd is a write step (a 250-iteration first
-        # stage with writes every 1000 left no field to restart from, Nov 2026)
+        # capped at tEnd: stopAt endTime writes nothing unless tEnd is a write step
         f"tWrite          {min(WRITE_INTERVAL, MAX_ITERATIONS)};",
         f"monitorInterval {MONITOR_INTERVAL};",
         f"cg              {fmt_vec(CG)};",
@@ -765,9 +734,7 @@ def splice_internal_field(target, source):
         raise ValueError(f"no internalField in {target}")
     return text
 
-# =====================================================================================================
 # Solve with the asymptotic stopping criteria
-# =====================================================================================================
 
 def solve(case, flow):
     """Run the solver, stop it once the stopping criteria hold. Returns the stop reason."""
@@ -824,9 +791,7 @@ def asymptote_status(hist, it_min, flow):
         out[name] = {"width": width, "tol": tol, "ok": bool(t[-1] >= it_min and width <= tol)}
     return out
 
-# =====================================================================================================
 # Monitors (iteration histories, complete aircraft)
-# =====================================================================================================
 
 def read_dat(case, fo, fname):
     """(iterations, value columns) of postProcessing/<fo>/0/<fname>; vectors "(x y z)" give 3 columns."""
@@ -903,9 +868,7 @@ def write_history_csv(case, hist):
     np.savetxt(os.path.join(case, "history.csv"), np.column_stack(list(hist.values())), fmt="%.8g",
                delimiter=",", header=",".join(["iteration"] + list(hist)[1:]), comments="")
 
-# =====================================================================================================
 # Reports
-# =====================================================================================================
 
 def reports(case, flow, hist):
     window = hist["t"] >= hist["t"][-1] - ASYMPTOTE_WINDOW
@@ -925,9 +888,7 @@ def reports(case, flow, hist):
                                  "Fx_shear": mean[6], "Fz_total": mean[2] - dp[2]})
     return out
 
-# =====================================================================================================
 # Plots (the STAR-CCM+ monitor plots)
-# =====================================================================================================
 
 PLOTS = [   # (title, series, y label); series missing from the histories (half model) are skipped
     ("CD", ["CD"], "CD"), ("CD airframe", ["CD_airframe"], "CD airframe"), ("CL", ["CL"], "CL"), ("CY", ["CY"], "CY"),
@@ -992,9 +953,7 @@ def plot_residuals(case):
     fig.savefig(os.path.join(case, "plots", "residuals.png"), dpi=160, bbox_inches="tight")
     plt.close(fig)
 
-# =====================================================================================================
 # ParaView scenes (detail_post.py) and summary
-# =====================================================================================================
 
 def post_process(case):
     log = os.path.join(case, "log.pvbatch")

@@ -16,9 +16,8 @@ FoamFile
 
 // FIRST-ORDER START: subsonic_detail_run.py runs a freestream start with these upwind schemes for
 // FIRST_ORDER_ITERS iterations, then copies the second-order system/fvSchemes over them (re-read through
-// runTimeModifiable). With second order from the start, the hot start-up slug of the 2250 K exhaust grew
-// into an oscillation in the coarse far-plume cells and diverged by iteration ~200 (Mach 0.9, local test
-// mesh, Nov 2026); with upwind the same case converged smoothly.
+// runTimeModifiable). With second order from the start, the hot start-up slug of the 2250 K exhaust grows
+// into an oscillation in the coarse far-plume cells and diverges.
 ddtSchemes
 {
     default         steadyState;

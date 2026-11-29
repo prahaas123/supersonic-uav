@@ -12,9 +12,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# =====================================================================================================
 # INPUTS
-# =====================================================================================================
 MACH      = 1.5
 ALPHA_DEG = 0.0                  # angle of attack [deg]
 BETA_DEG  = 0.0                  # sideslip [deg], > 0 = wind from starboard
@@ -22,9 +20,7 @@ CG        = (0.78, 0.0, 0.0)     # moment reference point / CG (x, y, z) [m], bo
 # Mach, alpha, beta, the back pressure (P_BACK) and the initial field (INIT_FROM) can also be given on the
 # command line, e.g.  python3 supersonic_detail_run.py --mach 1.2 --alpha 2 --p-back capture
 
-# =====================================================================================================
 # ASSUMED VALUES
-# =====================================================================================================
 # --- atmosphere and gas
 ALTITUDE_M    = 15000.0          # ISA: p_inf 12044.6 Pa, T_inf 216.65 K
 GAMMA         = 1.4              # constant cp air, also used for the exhaust
@@ -57,7 +53,7 @@ P_BACK          = "capture"      # outlet static pressure: a value [Pa], "captur
                                  # at MDOT_AIR with PT_RECOVERY_EST
 # "capture": the inlet swallows its whole capture stream tube (rho_inf V_inf CAPTURE_AREA), the only state
 # that converges; with spillage (back pressure above critical) the engine-face mass flow cycles without
-# settling (runs/bp32000, bp33000, Nov 2026). The back pressure is the 1D engine-face static pressure at the
+# settling. The back pressure is the 1D engine-face static pressure at the
 # capture mass flow with recovery K_INSTALL x normal-shock recovery at MACH, lowered by P_BACK_MARGIN so
 # the inlet stays just supercritical. The exhaust carries the capture flow plus fuel at the same fuel-air
 # ratio. Calibrated at Mach 1.5, alpha 0 (runs/bp30000: 30000 Pa, 0.2672 kg/s, recovery 0.7747).
@@ -70,8 +66,7 @@ MDOT_TARGET_TOL_PCT = 0.5        # engine-face mass flow vs MDOT_AIR, reported o
 
 # --- duct start. On a freestream start the inlet duct and the extension are filled with gas at rest at the
 #     starting back pressure (p_back_start, T0_inf), as in 3-inlet-design. A duct started at the supersonic
-#     freestream stayed supersonic against the back pressure (detail_M1.5_a0_b0, Nov 2026: engine-face
-#     Mach 1.18, p0 recovery 0.60, then a floating point exception at iteration 2519)
+#     freestream stayed supersonic against the back pressure and the run crashed
 DUCT_INIT         = True
 DUCT_INIT_X_START = None         # [m] upstream end of the filled region; None = 2 mm aft of the last point
                                  # where the inlet duct meets the inlet lip or the airframe
@@ -79,9 +74,7 @@ DUCT_INIT_X_START = None         # [m] upstream end of the filled region; None =
 # --- walls
 WALL_TEMPERATURE = None          # None = adiabatic, a value [K] = isothermal walls
 
-# =====================================================================================================
 # GEOMETRY AND MESH (the mesh does not depend on the flow condition and is reused between runs)
-# =====================================================================================================
 GEOMETRY   = os.path.join(HERE, "uav.stl")     # ASCII, one solid per named face (GEOMETRY_SOLIDS), metres
 GEOMETRY_SOLIDS = ("airframe", "inlet_lip", "inlet_duct", "extension", "outlet", "exhaust")
 HALF_MODEL = None                # None: half model (symmetry plane y = 0) when BETA_DEG == 0, else full
@@ -102,13 +95,12 @@ RESOLVE_FEATURE_ANGLE  = 30.0    # [deg] surfaces curving more than this get the
 # volume refinement boxes, body axes: name -> (min corner, max corner, cell size [m])
 # Extended upward, downward and rearward of the STAR-CCM+ boxes to follow the shocks (Mach angle
 # 41.8 deg at Mach 1.5) and the wake / plume further, plus a 6.25 mm box around the vehicle that also
-# covers the belly shocks. Vehicle extent: x -0.246 .. 1.425, |y| <= 0.554, z -0.07 .. 0.30. The 4.5 M
-# cell half mesh (2026-11-14) grows by ~0.6 M from the lower box bottoms.
+# covers the belly shocks. Vehicle extent: x -0.246 .. 1.425, |y| <= 0.554, z -0.07 .. 0.30.
 REFINEMENT_BOXES = {
     "refineFar":   ((-0.80, -1.40,  -1.10),  (6.00, 1.40,  2.40), 0.05),      # STAR: x 4.00, z 1.40
     "refineMid":   ((-0.50, -0.85,  -0.60),  (3.60, 0.85,  1.30), 0.025),     # STAR: x 2.40, z 0.65
     "refineNear":  ((-0.32, -0.65,  -0.30),  (2.40, 0.65,  0.65), 0.0125),    # STAR: x 1.60, z 0.36
-    "refineBody":  ((-0.30, -0.60,  -0.16),  (1.75, 0.60,  0.34), 0.00625),   # new
+    "refineBody":  ((-0.30, -0.60,  -0.16),  (1.75, 0.60,  0.34), 0.00625),
     "refineInlet": (( 0.62, -0.07,  -0.045), (1.06, 0.07,  0.20), 0.003125),  # STAR: z 0.14 (lip shock / spillage)
     "refinePlume": (( 1.38, -0.15,  -0.15),  (2.60, 0.15,  0.15), 0.00625),   # STAR: x 1.80, +/-0.12
 }
@@ -122,9 +114,7 @@ PRISM_MIN_REL        = 0.5       # snappyHexMesh removes stacks thinner than thi
 
 LOCATION_IN_MESH = (-2.0123, 2.0123, 2.0123)   # any point in the fluid with y > 0
 
-# =====================================================================================================
 # RUN CONTROL
-# =====================================================================================================
 CASE_TEMPLATE    = os.path.join(HERE, "detail_template_supersonic")
 NP               = 100           # MPI processes
 # Local time stepping (ddtScheme localEuler): a pseudo-time march to the steady state where every cell
@@ -153,9 +143,7 @@ ASYMPTOTE_MIN_ITER_INIT = 3000  # the same, for a case started from another case
 
 WALL_PATCHES = ("airframe", "inlet_lip", "inlet_duct")   # vehicle walls; the extension wall is the engine's
 
-# =====================================================================================================
 # Driver
-# =====================================================================================================
 
 def main():
     half = BETA_DEG == 0.0 if HALF_MODEL is None else bool(HALF_MODEL)
@@ -183,7 +171,6 @@ def main():
                                   **mesh_stats(mesh_dir)})
             print(f"[mesh] done in {time.perf_counter() - t0:.0f} s")
 
-    # 2. Case
     case = f"./detail_M{MACH:g}_a{ALPHA_DEG:g}_b{BETA_DEG:g}"
     print(f"\n{'=' * 60}\n {os.path.basename(case)}\n{'=' * 60}")
     print("[1/4] Copying the mesh and writing the flow condition ...")
@@ -195,7 +182,6 @@ def main():
     write_json(case, {"case": os.path.abspath(case), "flow": flow, "mesh": read_json(mesh_dir),
                       "init_from": init_from, "duct_init": duct_init})
 
-    # 3. Solve
     print("[2/4] Solving (rhoCentralFoam) ...")
     t0 = time.perf_counter()
     stop_reason = solve(case, flow)
@@ -205,7 +191,6 @@ def main():
         print(f"Error: {stop_reason}")
         return 1
 
-    # 4. Reports, plots, images
     print("[3/4] Reports and monitor plots ...")
     hist = histories(case, flow)
     m.update(reports(case, flow, hist))
@@ -222,9 +207,7 @@ def main():
         fh.write(text)
     return 0 if m["converged"] else 2
 
-# =====================================================================================================
 # Flow condition
-# =====================================================================================================
 
 def isa_atmosphere(h):
     g0, T_sl, p_sl, lapse, h_tp, R = 9.80665, 288.15, 101325.0, -0.0065, 11000.0, 287.05287
@@ -351,9 +334,7 @@ def normal_shock_recovery(M):
     return (((g + 1.0) * M * M / ((g - 1.0) * M * M + 2.0)) ** (g / (g - 1.0))
             * ((g + 1.0) / (2.0 * g * M * M - (g - 1.0))) ** (1.0 / (g - 1.0)))
 
-# =====================================================================================================
 # Geometry
-# =====================================================================================================
 
 def geometry_info(path):
     # Area and mean outward normal of each solid of an ASCII STL (one solid per named face)
@@ -416,9 +397,7 @@ def wall_pressure_terms(geo, cg):
             # a closed STL sums to zero; what is left bounds the error of the p_inf term
             "stl_closure_area": float(np.linalg.norm(np.sum(list(va.values()), axis=0)))}
 
-# =====================================================================================================
 # Mesh
-# =====================================================================================================
 
 def level(size):
     n = math.log2(BASE_SIZE / size)
@@ -558,9 +537,7 @@ def mesh_stats(c):
             "max_skewness": find(r"Max skewness = ([-+0-9.eE]+)"),
             "checkMesh_ok": "Mesh OK." in text}
 
-# =====================================================================================================
 # Case
-# =====================================================================================================
 
 def prepare_case(case, mesh_dir, f):
     shutil.rmtree(case, ignore_errors=True)
@@ -580,7 +557,8 @@ def prepare_case(case, mesh_dir, f):
     v = lambda x: f"{x:.8g}"
     sym = f["symmetry_factor"]
     r = f["engine_face_radius"]
-    # half sizes of the box that bounds the engine-face plane. The bounds keep the cut cells whose centres lie inside, so the x half size must exceed half the largest duct cell: at 1 mm only a near-wall ring of the finer cells was sampled (25 % of the face area, detail_M1.5_a0_b0, Nov 2026)
+    # half sizes of the box that bounds the engine-face plane; the x half size must exceed half the largest duct cell,
+    # or only a near-wall ring of the finer cells is sampled
     ef_box = (0.5 * r, 1.1 * r, 1.1 * r)
     write_text(path("0", "include", "flowVars"), "\n".join([
         "// Written by supersonic_detail_run.py",
@@ -758,9 +736,7 @@ def splice_internal_field(target, source):
         raise ValueError(f"no internalField in {target}")
     return text
 
-# =====================================================================================================
 # Solve with the asymptotic stopping criteria
-# =====================================================================================================
 
 def solve(case, flow):
     """Run the solver, stop it once the stopping criteria hold. Returns the stop reason."""
@@ -804,9 +780,7 @@ def asymptote_status(hist, it_min):
         out[name] = {"width": width, "tol": tol, "ok": bool(t[-1] >= it_min and width <= tol)}
     return out
 
-# =====================================================================================================
 # Monitors (iteration histories, complete aircraft)
-# =====================================================================================================
 
 def read_dat(case, fo, fname):
     """(iterations, value columns) of postProcessing/<fo>/0/<fname>; vectors "(x y z)" give 3 columns."""
@@ -883,9 +857,7 @@ def write_history_csv(case, hist):
     np.savetxt(os.path.join(case, "history.csv"), np.column_stack(list(hist.values())), fmt="%.8g",
                delimiter=",", header=",".join(["iteration"] + list(hist)[1:]), comments="")
 
-# =====================================================================================================
 # Reports
-# =====================================================================================================
 
 def reports(case, flow, hist):
     window = hist["t"] >= hist["t"][-1] - ASYMPTOTE_WINDOW
@@ -905,9 +877,7 @@ def reports(case, flow, hist):
                                  "Fx_shear": mean[6], "Fz_total": mean[2] - dp[2]})
     return out
 
-# =====================================================================================================
 # Plots (the STAR-CCM+ monitor plots)
-# =====================================================================================================
 
 PLOTS = [   # (title, series, y label); series missing from the histories (half model) are skipped
     ("CD", ["CD"], "CD"), ("CD airframe", ["CD_airframe"], "CD airframe"), ("CL", ["CL"], "CL"), ("CY", ["CY"], "CY"),
@@ -972,9 +942,7 @@ def plot_residuals(case):
     fig.savefig(os.path.join(case, "plots", "residuals.png"), dpi=160, bbox_inches="tight")
     plt.close(fig)
 
-# =====================================================================================================
 # ParaView scenes (detail_post.py) and summary
-# =====================================================================================================
 
 def post_process(case):
     log = os.path.join(case, "log.pvbatch")

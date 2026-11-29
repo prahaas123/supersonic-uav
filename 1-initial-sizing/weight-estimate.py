@@ -2,7 +2,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider
 
-# Inputs
 MTOW = 20.0              # Maximum Takeoff Weight (kg)
 ENGINE_WEIGHT = 4.38     # Engine weight (kg)
 FUEL_FLOW = 0.00615      # Fuel flow rate (kg/s)
@@ -13,13 +12,11 @@ INIT_STRUCT_WEIGHT = 4.0 # Default structural weight (kg)
 def calculate_available_mass(struct_wt):
     return MTOW - ENGINE_WEIGHT - struct_wt
 
-# Plots
 fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 8))
 plt.subplots_adjust(left=0.1, bottom=0.1, right=0.72, top=0.9, hspace=0.35)
 ax_slider = plt.axes([0.85, 0.15, 0.04, 0.7])
 ax2r = ax2.twinx()
 
-# Structural weight slider
 struct_slider = Slider(
     ax=ax_slider,
     label='Structural\nWeight (kg)',
@@ -48,7 +45,6 @@ def update(val):
         endurance_mins = (fuel_weights / FUEL_FLOW) / 60.0
         range_km = (fuel_weights / FUEL_FLOW) * U_CRUISE / 1000.0
 
-        # Plot 1: Payload vs Fuel
         ax1.plot(fuel_weights, payload_weights, linewidth=2, color='blue')
         ax1.fill_between(fuel_weights, payload_weights, alpha=0.1, color='blue')
         ax1.set_title(f"Payload vs. Fuel Mass\n(MTOW: {MTOW}kg | Engine Weight: {ENGINE_WEIGHT}kg | Available Mass for Payload+Fuel = {available_mass:.2f} kg)")
@@ -58,7 +54,6 @@ def update(val):
         ax1.set_xlim([0, available_mass])
         ax1.set_ylim([0, max(payload_weights) if max(payload_weights) > 0 else 1])
 
-        # Plot 2: Endurance and Range vs Fuel
         ax2.plot(fuel_weights, endurance_mins, linewidth=2, color='green')
         ax2.fill_between(fuel_weights, endurance_mins, alpha=0.1, color='green')
         ax2r.plot(fuel_weights, range_km, linewidth=0)  # shares shape, scaled axis only

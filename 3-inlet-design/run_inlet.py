@@ -78,9 +78,7 @@ LABEL_CHAR_W = 0.0046        # width of one label character / image width at LAB
 SCALAR_BAR = {"position": [0.90, 0.05], "length": 0.90, "thickness": 48,
               "title_size": 48, "label_size": 40, "n_labels": 6}
 
-# ----------------------------------------------------------------------------
 # Driver
-# ----------------------------------------------------------------------------
 
 def main():
     return run_case(sys.argv[1] if len(sys.argv) > 1 else "./inlet_baseline", INLET_PARAMS)
@@ -132,9 +130,7 @@ def fail(case, status, refs):
     sh(f"rm -rf {case}/processor*")
     return 1
 
-# ----------------------------------------------------------------------------
 # Flow conditions
-# ----------------------------------------------------------------------------
 
 def isa_atmosphere(h):
     # Troposphere + lower stratosphere, returns (T, p)
@@ -208,9 +204,7 @@ def first_layer_thickness(rho, U, T, length, y_plus):
     u_tau = U * math.sqrt(0.5 * cf)
     return 2.0 * y_plus * nu / u_tau                     # y+ is evaluated at the cell centre
 
-# ----------------------------------------------------------------------------
 # Geometry and case setup
-# ----------------------------------------------------------------------------
 
 def write_solid(fh, name, tris):
     import build_inlet as bi
@@ -347,9 +341,7 @@ def prepare(case, params):
             "x_outlet_m": x_out, "first_layer_m": y1, "first_layer_rel": y1_rel, "target_yplus": TARGET_YPLUS,
             "base_cell_m": BASE_CELL, "ramp_iters": RAMP_ITERS, "p_back_start_Pa": p_start}
 
-# ----------------------------------------------------------------------------
 # OpenFOAM
-# ----------------------------------------------------------------------------
 
 def sh(cmd):
     return subprocess.run(cmd, shell=True, executable="/bin/bash").returncode
@@ -398,9 +390,7 @@ def latest_time(case):
             pass
     return max(times, key=float) if times else None
 
-# ----------------------------------------------------------------------------
 # Metrics
-# ----------------------------------------------------------------------------
 
 def read_json(case):
     try:
@@ -619,9 +609,7 @@ def post_process(case):
         sh(f"tail -n 30 {log}")
     return rc == 0
 
-# ----------------------------------------------------------------------------
 # ParaView post processing (runs under pvbatch)
-# ----------------------------------------------------------------------------
 
 def paraview_post(foam, images):
     from paraview import servermanager

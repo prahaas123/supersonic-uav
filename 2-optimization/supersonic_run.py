@@ -26,19 +26,15 @@ WRITE_INTERVAL = END_TIME    # [s] fields written only at the final time
 HALF_MODEL    = True
 SYMMETRY      = 2.0 if HALF_MODEL else 1.0
 
-# Aircraft geometry
 UAV_PARAMS = dict(
-    # Wing placement
     x_location=0.0,
     y_rotation=1.5,
-    # Segment 1 (root to break)
     seg1root_chord=1.6,
     seg1_taper=0.5,
     seg1_span=0.3,
     seg1_sweep=70.0,
     seg1_twist=-0.75,
     seg1_dihedral=0.0,
-    # Segment 2 (break to tip)
     seg2_taper=0.2,
     seg2_span=0.5,
     seg2_sweep=48.0,
@@ -49,7 +45,6 @@ UAV_PARAMS = dict(
     tc_break=0.035,
     tc_tip=0.050,
     thick_loc=0.5,
-    # Wing tessellation
     wing_tess_w=101,
     seg1_tess_u=35,
     seg2_tess_u=35,
@@ -75,14 +70,12 @@ def design_point(atm, u_inf, uav_params=UAV_PARAMS, job_directory="./design_base
     print(f"Starting Simulation: {job_id}")
     print(f"{'='*40}")
 
-    # 1. Prepare Case Directory
     print("[1/6] Preparing case from template and generating UAV STL (OpenVSP)...")
     refs = prepare(job_directory, atm, u_inf, uav_params)
     if refs is None:
         print(f"Error: Failed to prepare case for {job_id}. Skipping...")
         return write_failure(job_directory, "prepare_failed")
 
-    # 2. Mesh Generation
     print("[2/6] Generating mesh (snappyHexMesh)...")
     t_start = time.perf_counter()
     try:
@@ -94,7 +87,6 @@ def design_point(atm, u_inf, uav_params=UAV_PARAMS, job_directory="./design_base
         return write_failure(job_directory, "mesh_failed", refs)
     t_meshed = time.perf_counter()
 
-    # 3. Solve
     print("[3/6] Solving (rhoCentralFoam)...")
     try:
         if not solve(job_directory):
@@ -111,7 +103,6 @@ def design_point(atm, u_inf, uav_params=UAV_PARAMS, job_directory="./design_base
         "total_time_s": round(t_solved - t_start, 1),
     }
 
-    # 4. Metrics
     print("[4/6] Extracting converged metrics...")
     results = metrics.write_metrics(job_directory, symmetry_factor=SYMMETRY,
                                     extra={**refs, **timings})
@@ -122,11 +113,9 @@ def design_point(atm, u_inf, uav_params=UAV_PARAMS, job_directory="./design_base
               f"(drag drift {results.get('drag_drift_pct')} %). "
               f"Treat this result as unusable.")
 
-    # 5. Post Processing
     print("[5/6] Post processing in Paraview...")
     post_process(job_directory)
 
-    # 6. Clean Up
     print("[6/6] Cleaning up mesh/processor files...")
     cleanup(job_directory)
 
@@ -165,17 +154,14 @@ def prepare(job_directory, atm, u_inf, uav_params):
     try:
         refs = reference_values(uav_params)
 
-        # Clone template
         if os.path.exists(job_directory):
             shutil.rmtree(job_directory)
         SolutionDirectory(CASE_TEMPLATE).cloneCase(job_directory)
 
-        # decomposeParDict
         dpd = ParsedParameterFile(f"{job_directory}/system/decomposeParDict")
         dpd["numberOfSubdomains"] = NP
         dpd.writeFile()
 
-        # controlDict
         cd = ParsedParameterFile(f"{job_directory}/system/controlDict")
         cd["endTime"]       = END_TIME
         cd["writeInterval"] = WRITE_INTERVAL
@@ -192,7 +178,6 @@ def prepare(job_directory, atm, u_inf, uav_params):
         cd["functions"]["forces"]["pRef"]   = atm["p"]
         cd.writeFile()
         
-        # Freestream variables
         TI, L_mix, Cmu = 0.001, 0.02, 0.09
         k_inf     = 1.5 * (TI * u_inf) ** 2
         omega_inf = k_inf**0.5 / (Cmu**0.25 * L_mix)

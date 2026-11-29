@@ -10,7 +10,6 @@ K_SUB = 0.15        # subsonic induced-drag factor, 1/(pi*AR*e)
 BETA_FLOOR = 0.4583 # beta at M = 1.10; linear theory is invalid closer to M = 1
 M_DD, M_PEAK = 0.95, 1.10
 
-# Atmosphere model
 def isa(h):
     T0, L, R, g, rho0 = 288.15, 0.0065, 287.05, 9.80665, 1.225
     if h <= 11000:
@@ -21,7 +20,6 @@ def isa(h):
         rho = 0.36392 * np.exp(-g * (h - 11000) / (R * T))
     return rho, np.sqrt(1.4 * R * T)
 
-# Drag model
 def k_induced(M, suction):
     if M <= 1.0:
         return K_SUB
@@ -44,7 +42,6 @@ def thrust_avail(h, M, T_ref, h_ref, M_ref):
     rho_r, _ = isa(h_ref)
     return T_ref * (rho / rho_r) * (M / M_ref)
 
-# Constraint analysis
 def compute_constraints(WS, p):
     M_cr, h_cr = p["mach"], p["alt_cr"]
     rho_cr, a_cr = isa(h_cr)

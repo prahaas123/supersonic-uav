@@ -14,13 +14,12 @@
 #SBATCH --mail-user=kprahaask@gmail.com
 #SBATCH --mail-type=END,FAIL,TIME_LIMIT_90
 
-# Cases: 
+# Cases: one entry per array index
 MACHS=(1.5)
 ALPHAS=(0)
 BETAS=(0)
 P_BACKS=(capture)
-INIT_FROM=none     # freestream + duct start, back pressure ramped in: restarts from another Mach number jump the
-                   # back pressure at iteration 1 and crashed twice (FPE on rank 87, Nov 2026)
+INIT_FROM=none     # freestream + duct start with the back pressure ramped in; restarting from another Mach number crashes
 
 i=$SLURM_ARRAY_TASK_ID
 

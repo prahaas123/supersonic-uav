@@ -38,28 +38,24 @@ def reference_values(p):
     }
 
 def create_uav_model(
-    # Wing placement
     x_location=0.0,
     y_rotation=1.5,
-    # Segment 1 (root to break)
     seg1root_chord=1.6,
     seg1_taper=0.5,
     seg1_span=0.3,
     seg1_sweep=70.0,
     seg1_twist=-0.75,
     seg1_dihedral=0.0,
-    # Segment 2 (break to tip)
     seg2_taper=0.2,
     seg2_span=0.5,
     seg2_sweep=48.0,
     seg2_twist=-2.5,
     seg2_dihedral=0.0,
     # Airfoils (double wedge)
-    tc_root=0.025,   # XSecCurve_0
-    tc_break=0.035,  # XSecCurve_1
-    tc_tip=0.050,    # XSecCurve_2
+    tc_root=0.025,
+    tc_break=0.035,
+    tc_tip=0.050,
     thick_loc=0.5,   # max-thickness location
-    # Wing tessellation
     wing_tess_w=101,
     seg1_tess_u=35,
     seg2_tess_u=35,

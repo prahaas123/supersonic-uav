@@ -16,9 +16,8 @@ FoamFile
 
 // PSEUDO-TRANSIENT alternative to fvSolution (subsonic_run.py --solver lts copies this over it): rhoPimpleFoam
 // with local time stepping (ddt localEuler, set by the script). Each cell steps at its own Courant-limited
-// time step; the time term damps what steady SIMPLEC amplified at Mach 0.5 (engine-face pressure / mass-flow
-// oscillation from iteration ~150-300 that clipped p at pMax, with relaxation 0.5 and 0.3; plain SIMPLE
-// diverged by iteration 130; Nov 2026). deltaT stays 1, so time = iteration count as with rhoSimpleFoam.
+// time step; the time term damps the engine-face pressure / mass-flow oscillation that steady SIMPLEC shows at
+// Mach 0.5. deltaT stays 1, so time = iteration count as with rhoSimpleFoam.
 
 solvers
 {
@@ -49,7 +48,7 @@ PIMPLE
     momentumPredictor   yes;
     // 3 outer passes per step, under-relaxed except the last: the step is converged closer to implicit, as
     // rhoSimpleFoam's relaxation (stable at the exhaust lip). With 1 pass the cells just outside the nozzle lip
-    // (jet at 742 m/s against the base flow) ran away to 4000 K, 1770 m/s by step 12 (Mach 0.5, Nov 2026)
+    // (jet against the slow base flow) run away in temperature and velocity.
     nOuterCorrectors    3;
     nCorrectors         2;
     nNonOrthogonalCorrectors 1;
@@ -61,10 +60,9 @@ PIMPLE
 
     // local time step: Courant number per cell, smoothed between neighbours (0.05 as in the supersonic
     // template), damped against fast growth, and limited where the temperature changes fast (hot plume).
-    // maxCo 0.2 (as the angledDuctLTS tutorial): the step is sum|phi| / (2 maxCo rho V), so at 0.5 a cell with
-    // outflow on every face loses its whole mass in one step. The freestream start has such cells just behind
-    // walls: rho = 0 and a divide-by-zero in nu() at iteration 1 (Mach 0.5, Nov 2026). At 0.2 at most 40 %.
-    // 0.1: halved again for the exhaust-lip runaway above
+    // the step is sum|phi| / (2 maxCo rho V): at 0.5 a cell with outflow on every face loses its whole mass in one
+    // step (rho = 0 and a divide-by-zero in nu() at iteration 1 on a freestream start); 0.1 also limits the
+    // exhaust-lip runaway above
     maxCo                   0.1;
     rDeltaTSmoothingCoeff   0.05;
     rDeltaTDampingCoeff     0.5;

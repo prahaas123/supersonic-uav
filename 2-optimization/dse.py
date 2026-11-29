@@ -45,7 +45,6 @@ VARIABLES = {
     "thick_loc":      (0.30, 0.60),
 }
 
-# constant UAV parameters
 FIXED = dict(
     x_location=0.0,
     seg1_dihedral=0.0,
@@ -115,7 +114,6 @@ def generate():
         writer.writeheader()
         writer.writerows(rows)
 
-    # Mesh envelope check
     refs = [reference_values(resolve(r)) for r in rows]
     outside = [r["design_id"] for r, ref in zip(rows, refs)
                if ref["tip_te_x"] > BOX_X_MAX or ref["semi_span"] > BOX_Y_MAX]
@@ -197,7 +195,6 @@ def collect():
                 metric_keys.append(k)
         rows.append({**d, **m})
 
-        # Copy images to results/images/design_###
         images = os.path.join(case, "images")
         if os.path.isdir(images):
             dest = os.path.join(RESULTS_DIR, "images", os.path.basename(case))

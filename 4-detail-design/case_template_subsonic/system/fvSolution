@@ -57,8 +57,7 @@ relaxationFactors
         // p listed so that pEqn.relax() keeps the transonic p matrix diagonally dominant
         // (3-inlet-design: without it the first p solve hit NaN)
         p               1;
-        // 0.5: at 0.7 a pressure disturbance grew along the hot exhaust plume and diverged by
-        // iteration 76 (Mach 0.9, local test mesh, Nov 2026)
+        // 0.5: at 0.7 a pressure disturbance grows along the hot exhaust plume and diverges
         U               0.5;
         h               0.5;
         "(k|omega)"     0.5;

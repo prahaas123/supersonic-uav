@@ -40,7 +40,6 @@ FIELDNAMES = [
     "cap_hit", "status", "mesh_time_s", "solve_time_s", "runtime_s", "job",
 ]
 
-# ---------------------------------------------------------------------------
 def patch_blockmesh(job_directory, nx, ny, nz):
     path = os.path.join(job_directory, "system", "blockMeshDict")
     with open(path) as f:
@@ -113,7 +112,6 @@ def mesh_quality(job_directory):
         out["max_skewness"] = float(m.group(1))
     return out
 
-# ---------------------------------------------------------------------------
 def run_level(level, nx, ny, nz, atm, u_inf, keep=False):
     job_id = f"grid_L{level}_{uuid.uuid4().hex[:6]}"
     job_dir = f"./{job_id}"

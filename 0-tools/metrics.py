@@ -152,13 +152,11 @@ def extract_metrics(case_dir,
         out["drag_pressure_N"] = pres["value"] if pres else None
         out["drag_viscous_N"] = visc["value"] if visc else None
 
-    # moments
     tm, M = _read_dat(case_dir, "forces", "moment.dat", min_cols=4)
     if tm is not None:
         pitch = window_stats(tm, M[:, 1], tail_fraction, S)
         out["cm_pitch_Nm"] = pitch["value"] if pitch else None
 
-    # coefficients
     tc, C = _read_dat(case_dir, "forceCoeffs", "coefficient.dat", min_cols=8)
     if tc is not None:
         for name, col in COEFF_COLS.items():
@@ -169,10 +167,8 @@ def extract_metrics(case_dir,
         if out.get("Cd"):
             out["LD_ratio"] = out.get("Cl", 0.0) / out["Cd"]
 
-    # mesh quality
     out.update(read_yplus(case_dir, patch))
 
-    # convergence
     drift = out.get("drag_drift_pct")
     out["converged"] = drift is not None and abs(drift) < drift_tolerance_pct
     if not out["converged"]:
