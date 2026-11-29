@@ -655,7 +655,9 @@ def prepare_case(case, mesh_dir, f):
     write_text(path("system", "include", "caseVars"), "\n".join([
         "// Written by subsonic_detail_run.py",
         f"tEnd            {MAX_ITERATIONS};",
-        f"tWrite          {WRITE_INTERVAL};",
+        # capped at tEnd: stopAt endTime writes nothing unless tEnd is a write step (a 250-iteration first
+        # stage with writes every 1000 left no field to restart from, Nov 2026)
+        f"tWrite          {min(WRITE_INTERVAL, MAX_ITERATIONS)};",
         f"monitorInterval {MONITOR_INTERVAL};",
         f"cg              {fmt_vec(CG)};",
         f"rhoInfRef       {v(f['rho_inf'])};",
