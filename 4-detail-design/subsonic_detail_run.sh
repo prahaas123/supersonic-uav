@@ -23,9 +23,12 @@ ALTITUDES=(0 1375 2750 4125 5500 6875 8250 9625 11000)
 # engine-face recovery for the back pressure: measured at Mach 0.1-0.3 and 0.9 (Nov 2026 runs at 0.97),
 # linear between Mach 0.3 and 0.9 for the others
 RECOVERIES=(0.9064 0.9182 0.9317 0.9372 0.9428 0.9484 0.9539 0.9595 0.9650)
-# outlet back pressure: '1d' = from the recovery above, or a value [Pa]. Mach 0.5 at the 1D value (49.4 kPa) asks the
-# inlet for more than its throat passes, goes transonic there and diverges; 53 kPa (~0.35-0.39 kg/s) is below choking
+# outlet back pressure: '1d' = from the recovery above, or a value [Pa]. Mach 0.5 at 53 kPa held 0.38 kg/s for
+# 300 iterations on rhoSimpleFoam before a solver oscillation took over (Nov 2026)
 P_BACKS=(1d 1d 1d 1d 53000 1d 1d 1d 1d)
+# solver: 'simple' = steady rhoSimpleFoam, 'lts' = rhoPimpleFoam with local time stepping (SIMPLEC oscillated at
+# Mach 0.5 with every relaxation tried, Nov 2026)
+SOLVERS=(simple simple simple simple lts simple simple simple simple)
 INIT_FROM=none     # 'auto' would restart Mach 0.5 from its own failed run (same altitude, stopped by max_iterations)
 
 i=$SLURM_ARRAY_TASK_ID
@@ -46,4 +49,4 @@ export SQUEUE_FORMAT='%i","%j","%t","%M","%L","%D","%C","%m","%b","%R'
 
 python3 subsonic_run.py --mach ${MACHS[$i]} --alpha ${ALPHAS[$i]} --beta ${BETAS[$i]} \
                                --altitude ${ALTITUDES[$i]} --recovery ${RECOVERIES[$i]} \
-                               --p-back ${P_BACKS[$i]} --init-from $INIT_FROM
+                               --p-back ${P_BACKS[$i]} --solver ${SOLVERS[$i]} --init-from $INIT_FROM

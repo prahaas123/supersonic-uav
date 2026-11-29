@@ -1,0 +1,82 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2312                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// PSEUDO-TRANSIENT alternative to fvSolution (subsonic_run.py --solver lts copies this over it): rhoPimpleFoam
+// with local time stepping (ddt localEuler, set by the script). Each cell steps at its own Courant-limited
+// time step; the time term damps what steady SIMPLEC amplified at Mach 0.5 (engine-face pressure / mass-flow
+// oscillation from iteration ~150-300 that clipped p at pMax, with relaxation 0.5 and 0.3; plain SIMPLE
+// diverged by iteration 130; Nov 2026). deltaT stays 1, so time = iteration count as with rhoSimpleFoam.
+
+solvers
+{
+    "rho.*"
+    {
+        solver          diagonal;
+    }
+
+    "p|pFinal"
+    {
+        solver          GAMG;
+        smoother        GaussSeidel;
+        tolerance       1e-10;
+        relTol          0.05;
+    }
+
+    "(U|h|e|k|omega)(Final)?"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-10;
+        relTol          0.1;
+    }
+}
+
+PIMPLE
+{
+    momentumPredictor   yes;
+    nOuterCorrectors    1;
+    nCorrectors         2;
+    nNonOrthogonalCorrectors 1;
+    // compressible pressure equation as in the steady setup (Mach 0.83 hot exhaust jet, supersonic pockets)
+    transonic           yes;
+    // p kept between 0.1 x the lowest and 3 x the highest fixed boundary pressure
+    pMinFactor          0.1;
+    pMaxFactor          3;
+
+    // local time step: Courant number per cell, smoothed between neighbours (0.05 as in the supersonic
+    // template), damped against fast growth, and limited where the temperature changes fast (hot plume)
+    maxCo                   0.5;
+    rDeltaTSmoothingCoeff   0.05;
+    rDeltaTDampingCoeff     0.5;
+    alphaTemp               0.05;
+    maxDeltaT               1;
+}
+
+// one outer corrector per step: the time term does the under-relaxation (factors of 1 on the final pass)
+relaxationFactors
+{
+    equations
+    {
+        ".*"            1;
+    }
+}
+
+wallDist
+{
+    method meshWave;
+}
+
+// ************************************************************************* //

@@ -141,6 +141,11 @@ FIRST_ORDER_ITERS = 500
 # cases first; a case path = that case; None = uniform freestream. The internal fields of its latest
 # time are copied into 0/ (same mesh, so cell for cell); boundary conditions stay those of this case.
 INIT_FROM        = "auto"
+# Solver: "simple" = steady rhoSimpleFoam (SIMPLEC, system/fvSolution; Mach 0.1-0.3 and 0.9 converged on it);
+# "lts" = pseudo-transient rhoPimpleFoam with local time stepping (system/fvSolution.lts, ddt localEuler),
+# for cases where SIMPLEC oscillates (Mach 0.5, Nov 2026). Same mesh, boundary conditions and monitors.
+SOLVER           = "simple"
+SOLVER_APP       = {"simple": "rhoSimpleFoam", "lts": "rhoPimpleFoam"}
 
 # Stopping: all of these must stay within the given band (max - min) over the final window
 ASYMPTOTE = {
@@ -203,13 +208,12 @@ def main():
     write_outlet_pressure(case, flow, ramp=not init_from)
     first_order = not init_from and FIRST_ORDER_ITERS > 0
     if first_order:
-        shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSchemes.firstOrder"),
-                    os.path.join(case, "system", "fvSchemes"))
+        copy_schemes("fvSchemes.firstOrder", case)
     write_json(case, {"case": os.path.abspath(case), "flow": flow, "mesh": read_json(mesh_dir),
-                      "init_from": init_from, "first_order_iters": FIRST_ORDER_ITERS if first_order else 0})
+                      "init_from": init_from, "solver": SOLVER_APP[SOLVER], "first_order_iters": FIRST_ORDER_ITERS if first_order else 0})
 
     # 3. Solve
-    print("[2/4] Solving (rhoSimpleFoam) ...")
+    print(f"[2/4] Solving ({SOLVER_APP[SOLVER]}{', local time stepping' if SOLVER == 'lts' else ''}) ...")
     t0 = time.perf_counter()
     stop_reason = solve(case, flow)
     m = {**read_json(case), "solve_time_s": round(time.perf_counter() - t0, 1), "stop_reason": stop_reason}
@@ -459,6 +463,13 @@ def write_text(path, text):
     with open(path, "w") as fh:
         fh.write(text)
 
+def copy_schemes(name, case):
+    """Template fvSchemes variant -> case/system/fvSchemes, with the local-time-stepping ddt for --solver lts."""
+    dst = os.path.join(case, "system", "fvSchemes")
+    shutil.copy(os.path.join(CASE_TEMPLATE, "system", name), dst)
+    if SOLVER == "lts":
+        sub(dst, r"^(\s*default\s+)steadyState;", r"\1localEuler;")
+
 def sub(path, pattern, repl):
     with open(path) as fh:
         text, n = re.subn(pattern, repl, fh.read(), flags=re.M)
@@ -585,6 +596,10 @@ def prepare_case(case, mesh_dir, f):
         shutil.copy(os.path.join(CASE_TEMPLATE, "constant", name), os.path.join(case, "constant", name))
     for name in ("controlDict", "fvSchemes", "fvSolution", "fvOptions"):
         shutil.copy(os.path.join(CASE_TEMPLATE, "system", name), os.path.join(case, "system", name))
+    if SOLVER == "lts":
+        shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSolution.lts"), os.path.join(case, "system", "fvSolution"))
+        copy_schemes("fvSchemes", case)
+        sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
 
     path = lambda *p: os.path.join(case, *p)
@@ -736,9 +751,10 @@ def solve(case, flow):
     """Run the solver, stop it once the stopping criteria hold. Returns the stop reason."""
     if not run_steps(case, [("decomposePar", f"decomposePar -force -case {case}")]):
         return "decomposePar failed"
-    print(f"  -> mpirun -np {NP} rhoSimpleFoam -parallel   (log.rhoSimpleFoam)")
-    with open(os.path.join(case, "log.rhoSimpleFoam"), "w") as log:
-        proc = subprocess.Popen(f"mpirun -np {NP} rhoSimpleFoam -parallel -case {case}", shell=True,
+    app = SOLVER_APP[SOLVER]
+    print(f"  -> mpirun -np {NP} {app} -parallel   (log.{app})")
+    with open(os.path.join(case, f"log.{app}"), "w") as log:
+        proc = subprocess.Popen(f"mpirun -np {NP} {app} -parallel -case {case}", shell=True,
                                 executable="/bin/bash", stdout=log, stderr=subprocess.STDOUT)
         reason = "max_iterations"
         m = read_json(case)
@@ -754,7 +770,7 @@ def solve(case, flow):
                 print(f"  (monitor read failed: {e})")
                 continue
             if switch_at and hist["t"][-1] >= switch_at:
-                shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSchemes"), os.path.join(case, "system", "fvSchemes"))
+                copy_schemes("fvSchemes", case)
                 print(f"  iteration {hist['t'][-1]:.0f}: first-order start done, second-order schemes from here", flush=True)
                 write_json(case, {**read_json(case), "second_order_from": float(hist["t"][-1])})
                 switch_at = None
@@ -766,8 +782,8 @@ def solve(case, flow):
                 sub(os.path.join(case, "system", "controlDict"), r"^stopAt\s+\w+;", "stopAt          writeNow;")
                 reason = "stopping_criteria"
     if proc.returncode != 0:
-        sh(f"tail -n 30 {case}/log.rhoSimpleFoam")
-        return "rhoSimpleFoam failed"
+        sh(f"tail -n 30 {case}/log.{app}")
+        return f"{app} failed"
     ok = run_steps(case, [("reconstructPar", f"reconstructPar -latestTime -case {case}")])
     sh(f"rm -rf {case}/processor*")
     return reason if ok else "reconstructPar failed"
@@ -1073,6 +1089,8 @@ def parse_args(argv):
     ap.add_argument("--p-back", help=f"outlet back pressure: a value [Pa] or '1d' (default {P_BACK or '1d'})")
     ap.add_argument("--init-from", help="initial field: 'auto', 'none' or a finished case directory "
                                         f"(default {INIT_FROM})")
+    ap.add_argument("--solver", choices=tuple(SOLVER_APP), help="'simple' = steady rhoSimpleFoam, 'lts' = "
+                                        f"rhoPimpleFoam with local time stepping (default {SOLVER})")
     ap.add_argument("--post-only", metavar="CASE", help="redo the reports, monitor plots and summary of a finished "
                                                        "case from its monitor files (no mesh, solve or ParaView)")
     a = ap.parse_args(argv)
@@ -1083,6 +1101,8 @@ def parse_args(argv):
             g[name] = getattr(a, opt)
     if a.p_back is not None:
         g["P_BACK"] = None if a.p_back.lower() == "1d" else float(a.p_back)
+    if a.solver is not None:
+        g["SOLVER"] = a.solver
     if a.init_from is not None:
         g["INIT_FROM"] = None if a.init_from.lower() == "none" else a.init_from
     return a.post_only
