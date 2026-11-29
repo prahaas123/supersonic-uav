@@ -136,7 +136,7 @@ MONITOR_INTERVAL = 10            # iterations between monitor samples
 POLL_S           = 120           # [s] between stopping-criterion checks while the solver runs
 # A freestream start runs on first-order upwind convection (system/fvSchemes.firstOrder) for this many
 # iterations, then on the second-order system/fvSchemes (swapped at the first poll past it). A case started
-# from another solution (INIT_FROM) starts on second order.
+# from another solution (INIT_FROM) starts on second order, except an LTS run (--solver lts).
 FIRST_ORDER_ITERS = 500
 # Initial field: "auto" = the finished case on the same mesh closest in (Mach, alpha, beta), converged
 # cases first; a case path = that case; None = uniform freestream. The internal fields of its latest
@@ -209,7 +209,10 @@ def main():
     write_outlet_pressure(case, flow, ramp=not init_from)
     if SOLVER == "lts" and not init_from:
         fix_exhaust_1d(case)
-    first_order = not init_from and FIRST_ORDER_ITERS > 0
+    # LTS from a stage-1 field also starts on first order: that field is first-order (250 < FIRST_ORDER_ITERS)
+    # with the plume front still moving, and switching to second order at once overshot T > 4000 K at the
+    # front on the plume axis (x 2.38 m, 1 m behind the exhaust) in the first step (Mach 0.5, Nov 2026)
+    first_order = FIRST_ORDER_ITERS > 0 and (not init_from or SOLVER == "lts")
     if first_order:
         copy_schemes("fvSchemes.firstOrder", case)
     write_json(case, {"case": os.path.abspath(case), "flow": flow, "mesh": read_json(mesh_dir),
