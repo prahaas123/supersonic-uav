@@ -137,6 +137,9 @@ INIT_FROM        = "auto"
 SOLVER           = "simple"
 SOLVER_APP       = {"simple": "rhoSimpleFoam", "lts": "rhoPimpleFoam"}
 TRANSONIC        = None          # None = as the template fvSolution (yes); True / False overrides it
+# far-field static pressure: "outflow" = fixed at outflow faces, extrapolated at inflow faces (template);
+# "inflow" = fixed at inflow faces, extrapolated at outflow faces (pins the upstream pressure level)
+FARFIELD_P       = "outflow"
 
 # Stopping: all of these must stay within the given band (max - min) over the final window
 ASYMPTOTE = {
@@ -200,7 +203,7 @@ def main():
         copy_schemes("fvSchemes.firstOrder", case)
     write_json(case, {"case": os.path.abspath(case), "flow": flow, "mesh": read_json(mesh_dir),
                       "init_from": init_from, "solver": SOLVER_APP[SOLVER], "first_order_iters": FIRST_ORDER_ITERS if first_order else 0,
-                      "transonic": TRANSONIC is not False})
+                      "transonic": TRANSONIC is not False, "farfield_p_fixed_at": FARFIELD_P})
 
     print(f"[2/4] Solving ({SOLVER_APP[SOLVER]}{', local time stepping' if SOLVER == 'lts' else ''}) ...")
     t0 = time.perf_counter()
@@ -591,6 +594,8 @@ def prepare_case(case, mesh_dir, f):
         sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
         # no dp/dt source in the energy equation (rhoSimpleFoam has none; with local time steps it is a per-cell artefact)
         sub(os.path.join(case, "constant", "thermophysicalProperties"), r"^thermoType", "dpdt            no;\n\nthermoType")
+    if FARFIELD_P == "inflow":
+        sub(os.path.join(case, "0", "p"), r"(farfield\s*\{[^}]*?supersonic\s+)\w+;", r"\1true;")
     if TRANSONIC is not None:
         sub(os.path.join(case, "system", "fvSolution"), r"^(\s*transonic\s+)\w+;", rf"\g<1>{'yes' if TRANSONIC else 'no'};")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
@@ -1079,6 +1084,8 @@ def parse_args(argv):
     ap.add_argument("--solver", choices=tuple(SOLVER_APP), help="'simple' = steady rhoSimpleFoam, 'lts' = "
                                         f"rhoPimpleFoam with local time stepping (default {SOLVER})")
     ap.add_argument("--transonic", choices=("yes", "no"), help="transonic pressure equation (default: as the template, yes)")
+    ap.add_argument("--farfield-p", choices=("outflow", "inflow"), help="far-field faces where the static "
+                                        f"pressure is fixed (default {FARFIELD_P})")
     ap.add_argument("--write-interval", type=int, help=f"iterations between field writes, last two kept (default {WRITE_INTERVAL})")
     ap.add_argument("--exhaust-t0", type=float, help=f"exhaust total temperature [K] (default {T0_EXHAUST:g})")
     ap.add_argument("--ramp-iters", type=int, help=f"back-pressure ramp length on a freestream start (default {RAMP_ITERS})")
@@ -1106,6 +1113,8 @@ def parse_args(argv):
         g["RAMP_ITERS"] = a.ramp_iters
     if a.exhaust_t0 is not None:
         g["T0_EXHAUST"] = a.exhaust_t0
+    if a.farfield_p is not None:
+        g["FARFIELD_P"] = a.farfield_p
     if a.write_interval is not None:
         g["WRITE_INTERVAL"] = a.write_interval
     return a.post_only
