@@ -43,7 +43,7 @@ SIMPLE
     // p kept between 0.1 x the lowest and 3 x the highest fixed boundary pressure
     pMinFactor      0.1;
     pMaxFactor      3;
-    // no residualControl: subsonic_detail_run.py stops on the asymptotes of the forces and the engine mass flow
+    // no residualControl: subsonic_run.py stops on the asymptotes of the forces and the engine mass flow
 }
 
 relaxationFactors

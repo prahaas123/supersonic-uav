@@ -23,7 +23,7 @@ ALTITUDE_M = 15000.0             # ISA altitude [m]; with the corrected-flow eng
                                  # number changes with altitude at a fixed Mach number
 CG         = (0.78, 0.0, 0.0)    # moment reference point / CG (x, y, z) [m], body axes
 # Mach, alpha, beta, altitude, the back pressure (P_BACK) and the initial field (INIT_FROM) can also be given
-# on the command line, e.g.  python3 subsonic_detail_run.py --mach 0.8 --alpha 4 --altitude 5000
+# on the command line, e.g.  python3 subsonic_run.py --mach 0.8 --alpha 4 --altitude 5000
 
 # ASSUMED VALUES
 # --- gas
@@ -119,29 +119,18 @@ LOCATION_IN_MESH = (-6.0123, 6.0123, 6.0123)   # any point in the fluid with y >
 CASE_TEMPLATE    = os.path.join(HERE, "case_template_subsonic")
 NP               = 100           # MPI processes
 MAX_ITERATIONS   = 20000         # SIMPLE iteration cap
-CASE_TAG         = ""            # appended to the case directory name (e.g. "_stage1" of a two-stage run)
+CASE_TAG         = ""            # appended to the case directory name (e.g. "_test" for a trial run)
 WRITE_INTERVAL   = 1000          # [iterations] field writes (the last two are kept)
 MONITOR_INTERVAL = 10            # iterations between monitor samples
 POLL_S           = 120           # [s] between stopping-criterion checks while the solver runs
 # A freestream start runs on first-order upwind convection (system/fvSchemes.firstOrder) for this many
 # iterations, then on the second-order system/fvSchemes (swapped at the first poll past it). A case started
-# from another solution (INIT_FROM) starts on second order, except an LTS run (--solver lts).
+# from another solution (INIT_FROM) starts on second order.
 FIRST_ORDER_ITERS = 500
 # Initial field: "auto" = the finished case on the same mesh closest in (Mach, alpha, beta), converged
 # cases first; a case path = that case; None = uniform freestream. The internal fields of its latest
 # time are copied into 0/ (same mesh, so cell for cell); boundary conditions stay those of this case.
 INIT_FROM        = "auto"
-# Solver: "simple" = steady rhoSimpleFoam (SIMPLEC, system/fvSolution; Mach 0.1-0.3 and 0.9 converged on it);
-# "lts" = pseudo-transient rhoPimpleFoam with local time stepping (system/fvSolution.lts, ddt localEuler),
-# for cases where SIMPLEC oscillates (Mach 0.5). Same mesh, boundary conditions and monitors.
-SOLVER           = "simple"
-SOLVER_APP       = {"simple": "rhoSimpleFoam", "lts": "rhoPimpleFoam"}
-TRANSONIC        = None          # None = as the template fvSolution (yes); True / False overrides it
-# far-field static pressure: "outflow" = fixed at outflow faces, extrapolated at inflow faces (template);
-# "inflow" = fixed at inflow faces, extrapolated at outflow faces; "fixed" = fixed on every far-field face
-FARFIELD_P       = "outflow"
-SIMPLEC          = True          # False = plain SIMPLE (consistent no) with explicit p relaxation P_RELAX_SIMPLE
-P_RELAX_SIMPLE   = 0.3
 
 # Stopping: all of these must stay within the given band (max - min) over the final window
 ASYMPTOTE = {
@@ -197,18 +186,13 @@ def main():
     src = find_init_source(case, mesh_dir)
     init_from = initialise_from(case, *src) if src else None
     write_outlet_pressure(case, flow, ramp=not init_from)
-    if SOLVER == "lts" and not init_from:
-        fix_exhaust_1d(case)
-    # an LTS run restarted from the first-order stage-1 field also starts on first order
-    first_order = FIRST_ORDER_ITERS > 0 and (not init_from or SOLVER == "lts")
+    first_order = not init_from and FIRST_ORDER_ITERS > 0
     if first_order:
         copy_schemes("fvSchemes.firstOrder", case)
     write_json(case, {"case": os.path.abspath(case), "flow": flow, "mesh": read_json(mesh_dir),
-                      "init_from": init_from, "solver": SOLVER_APP[SOLVER], "first_order_iters": FIRST_ORDER_ITERS if first_order else 0,
-                      "transonic": TRANSONIC is not False, "farfield_p_fixed_at": FARFIELD_P,
-                      "simplec": SIMPLEC})
+                      "init_from": init_from, "first_order_iters": FIRST_ORDER_ITERS if first_order else 0})
 
-    print(f"[2/4] Solving ({SOLVER_APP[SOLVER]}{', local time stepping' if SOLVER == 'lts' else ''}) ...")
+    print("[2/4] Solving (rhoSimpleFoam) ...")
     t0 = time.perf_counter()
     stop_reason = solve(case, flow)
     m = {**read_json(case), "solve_time_s": round(time.perf_counter() - t0, 1), "stop_reason": stop_reason}
@@ -451,21 +435,9 @@ def write_text(path, text):
     with open(path, "w") as fh:
         fh.write(text)
 
-def fix_exhaust_1d(case):
-    """LTS freestream start only: exhaust held at the 1D exit state, velocity from the fixed 1D density (no
-    'rhoLTS' field, so flowRateInletVelocity falls back to rhoInlet) and the 1D static temperature. With the cell
-    density and totalTemperature the exit ran away under LTS from the freestream (hot cell -> low rho -> faster
-    jet -> hotter). A case started from another solution (the two-stage run) keeps the template exhaust."""
-    sub(os.path.join(case, "0", "U"), r"(exhaust\s*\{[^}]*?rho\s+)rho;", r"\1rhoLTS;")
-    sub(os.path.join(case, "0", "T"), r"exhaust\s*\{[^}]*\}",
-        "exhaust\n    {\n        type            fixedValue;\n        value           uniform $TExhaust;\n    }")
-
 def copy_schemes(name, case):
-    """Template fvSchemes variant -> case/system/fvSchemes, with the local-time-stepping ddt for --solver lts."""
-    dst = os.path.join(case, "system", "fvSchemes")
-    shutil.copy(os.path.join(CASE_TEMPLATE, "system", name), dst)
-    if SOLVER == "lts":
-        sub(dst, r"^(\s*default\s+)steadyState;", r"\1localEuler;")
+    """Template fvSchemes variant (fvSchemes or fvSchemes.firstOrder) -> case/system/fvSchemes."""
+    shutil.copy(os.path.join(CASE_TEMPLATE, "system", name), os.path.join(case, "system", "fvSchemes"))
 
 def sub(path, pattern, repl):
     with open(path) as fh:
@@ -497,14 +469,14 @@ def prepare_mesh(mesh_dir, half):
                 "    symmetry { type symmetry; faces ((0 1 5 4)); }\n" if half else
                 f"    farfield {{ type patch; faces ({outer} (0 1 5 4)); }}\n")
     write_text(path("system", "include", "domain"),
-               "// Written by subsonic_detail_run.py\n"
+               "// Written by subsonic_run.py\n"
                f"vertices\n(\n{verts});\n\n"
                f"blocks\n(\n    hex (0 1 2 3 4 5 6 7) ({n[0]} {n[1]} {n[2]}) simpleGrading (1 1 1)\n);\n\n"
                f"boundary\n(\n{boundary});\n")
 
     lv = lambda key: f"({level(SURFACE_SIZES[key][0])} {level(SURFACE_SIZES[key][1])})"
     write_text(path("system", "include", "meshVars"),
-               "// Written by subsonic_detail_run.py\n"
+               "// Written by subsonic_run.py\n"
                f"nCellsBetweenLevels {N_CELLS_BETWEEN_LEVELS};\n"
                f"featureLevel        {level(FEATURE_EDGE_SIZE)};\n"
                f"resolveFeatureAngle {RESOLVE_FEATURE_ANGLE:g};\n"
@@ -520,11 +492,11 @@ def prepare_mesh(mesh_dir, half):
                f"minLayerThickness   {PRISM_MIN_REL:.6g};\n"
                f"locationInMesh      {fmt_vec(LOCATION_IN_MESH)};\n")
     write_text(path("system", "include", "refinementBoxes"),
-               "// Written by subsonic_detail_run.py\n" + "".join(
+               "// Written by subsonic_run.py\n" + "".join(
                    f"{k} {{ type searchableBox; min {fmt_vec(a)}; max {fmt_vec(b)}; }}\n"
                    for k, (a, b, _) in REFINEMENT_BOXES.items()))
     write_text(path("system", "include", "refinementRegions"),
-               "// Written by subsonic_detail_run.py\n" + "".join(
+               "// Written by subsonic_run.py\n" + "".join(
                    f"{k} {{ mode inside; levels ((1e15 {level(sz)})); }}\n"
                    for k, (_, _, sz) in REFINEMENT_BOXES.items()))
     sub(path("system", "decomposeParDict"), r"^numberOfSubdomains\s+\d+;", f"numberOfSubdomains  {NP};")
@@ -591,22 +563,6 @@ def prepare_case(case, mesh_dir, f):
         shutil.copy(os.path.join(CASE_TEMPLATE, "constant", name), os.path.join(case, "constant", name))
     for name in ("controlDict", "fvSchemes", "fvSolution", "fvOptions"):
         shutil.copy(os.path.join(CASE_TEMPLATE, "system", name), os.path.join(case, "system", name))
-    if SOLVER == "lts":
-        shutil.copy(os.path.join(CASE_TEMPLATE, "system", "fvSolution.lts"), os.path.join(case, "system", "fvSolution"))
-        copy_schemes("fvSchemes", case)
-        sub(os.path.join(case, "system", "controlDict"), r"^application\s+\w+;", f"application     {SOLVER_APP[SOLVER]};")
-        # no dp/dt source in the energy equation (rhoSimpleFoam has none; with local time steps it is a per-cell artefact)
-        sub(os.path.join(case, "constant", "thermophysicalProperties"), r"^thermoType", "dpdt            no;\n\nthermoType")
-    if FARFIELD_P == "inflow":
-        sub(os.path.join(case, "0", "p"), r"(farfield\s*\{[^}]*?supersonic\s+)\w+;", r"\1true;")
-    elif FARFIELD_P == "fixed":
-        sub(os.path.join(case, "0", "p"), r"farfield\s*\{[^}]*\}",
-            "farfield\n    {\n        type            fixedValue;\n        value           uniform $pInf;\n    }")
-    if not SIMPLEC:
-        sub(os.path.join(case, "system", "fvSolution"), r"^(\s*consistent\s+)\w+;", r"\1no;")
-        sub(os.path.join(case, "system", "fvSolution"), r"(fields\s*\{\s*p\s+)[0-9.]+;", rf"\g<1>{P_RELAX_SIMPLE:g};")
-    if TRANSONIC is not None:
-        sub(os.path.join(case, "system", "fvSolution"), r"^(\s*transonic\s+)\w+;", rf"\g<1>{'yes' if TRANSONIC else 'no'};")
     open(os.path.join(case, os.path.basename(case) + ".foam"), "w").close()
 
     path = lambda *p: os.path.join(case, *p)
@@ -617,7 +573,7 @@ def prepare_case(case, mesh_dir, f):
     # or only a near-wall ring of the finer cells is sampled
     ef_box = (0.5 * r, 1.1 * r, 1.1 * r)
     write_text(path("0", "include", "flowVars"), "\n".join([
-        "// Written by subsonic_detail_run.py",
+        "// Written by subsonic_run.py",
         f"Uinf            {fmt_vec(f['U_vec'])};",
         f"pInf            {v(f['p_inf'])};",
         f"Tinf            {v(f['T_inf'])};",
@@ -642,13 +598,13 @@ def prepare_case(case, mesh_dir, f):
                f"type            fixedValue;\nvalue           uniform {f['p_exhaust']:.8g};\n"
                if f["exhaust_choked"] else "type            zeroGradient;\n")
     write_text(path("constant", "include", "gasVars"), "\n".join([
-        "// Written by subsonic_detail_run.py",
+        "// Written by subsonic_run.py",
         f"gasMolWeight    {v(8314.46261815324 / R_GAS)};",
         f"gasCp           {v(GAMMA * R_GAS / (GAMMA - 1.0))};",
         f"sutherlandAs    {v(SUTHERLAND_AS)};",
         f"sutherlandTs    {v(SUTHERLAND_TS)};", ""]))
     write_text(path("system", "include", "caseVars"), "\n".join([
-        "// Written by subsonic_detail_run.py",
+        "// Written by subsonic_run.py",
         f"tEnd            {MAX_ITERATIONS};",
         # capped at tEnd: stopAt endTime writes nothing unless tEnd is a write step
         f"tWrite          {min(WRITE_INTERVAL, MAX_ITERATIONS)};",
@@ -666,7 +622,7 @@ def write_outlet_pressure(case, f, ramp):
     value = (f"uniformValue    table ((0 {f['p_back_start']:.8g}) ({f['ramp_iters']} {f['p_back']:.8g}));\n"
              if ramp else f"uniformValue    constant {f['p_back']:.8g};\n")
     write_text(os.path.join(case, "0", "include", "outletPressure"),
-               "// Written by subsonic_detail_run.py: engine back pressure at the extension outlet\n"
+               "// Written by subsonic_run.py: engine back pressure at the extension outlet\n"
                "type            uniformFixedValue;\n" + value + f"value           uniform {f['p_back']:.8g};\n")
 
 def latest_time(case):
@@ -758,10 +714,9 @@ def solve(case, flow):
     """Run the solver, stop it once the stopping criteria hold. Returns the stop reason."""
     if not run_steps(case, [("decomposePar", f"decomposePar -force -case {case}")]):
         return "decomposePar failed"
-    app = SOLVER_APP[SOLVER]
-    print(f"  -> mpirun -np {NP} {app} -parallel   (log.{app})")
-    with open(os.path.join(case, f"log.{app}"), "w") as log:
-        proc = subprocess.Popen(f"mpirun -np {NP} {app} -parallel -case {case}", shell=True,
+    print(f"  -> mpirun -np {NP} rhoSimpleFoam -parallel   (log.rhoSimpleFoam)")
+    with open(os.path.join(case, "log.rhoSimpleFoam"), "w") as log:
+        proc = subprocess.Popen(f"mpirun -np {NP} rhoSimpleFoam -parallel -case {case}", shell=True,
                                 executable="/bin/bash", stdout=log, stderr=subprocess.STDOUT)
         reason = "max_iterations"
         m = read_json(case)
@@ -789,8 +744,8 @@ def solve(case, flow):
                 sub(os.path.join(case, "system", "controlDict"), r"^stopAt\s+\w+;", "stopAt          writeNow;")
                 reason = "stopping_criteria"
     if proc.returncode != 0:
-        sh(f"tail -n 30 {case}/log.{app}")
-        return f"{app} failed"
+        sh(f"tail -n 30 {case}/log.rhoSimpleFoam")
+        return "rhoSimpleFoam failed"
     ok = run_steps(case, [("reconstructPar", f"reconstructPar -latestTime -case {case}")])
     sh(f"rm -rf {case}/processor*")
     return reason if ok else "reconstructPar failed"
@@ -1089,17 +1044,7 @@ def parse_args(argv):
     ap.add_argument("--init-from", help="initial field: 'auto', 'none' or a finished case directory "
                                         f"(default {INIT_FROM})")
     ap.add_argument("--max-iter", type=int, help=f"iteration cap (default {MAX_ITERATIONS})")
-    ap.add_argument("--tag", help="suffix of the case directory name, e.g. '_stage1' (default none)")
-    ap.add_argument("--solver", choices=tuple(SOLVER_APP), help="'simple' = steady rhoSimpleFoam, 'lts' = "
-                                        f"rhoPimpleFoam with local time stepping (default {SOLVER})")
-    ap.add_argument("--transonic", choices=("yes", "no"), help="transonic pressure equation (default: as the template, yes)")
-    ap.add_argument("--simplec", choices=("yes", "no"), help="'no' = plain SIMPLE with p relaxation "
-                                        f"{P_RELAX_SIMPLE:g} (default yes)")
-    ap.add_argument("--farfield-p", choices=("outflow", "inflow", "fixed"), help="far-field faces where the static "
-                                        f"pressure is fixed (default {FARFIELD_P})")
-    ap.add_argument("--write-interval", type=int, help=f"iterations between field writes, last two kept (default {WRITE_INTERVAL})")
-    ap.add_argument("--exhaust-t0", type=float, help=f"exhaust total temperature [K] (default {T0_EXHAUST:g})")
-    ap.add_argument("--ramp-iters", type=int, help=f"back-pressure ramp length on a freestream start (default {RAMP_ITERS})")
+    ap.add_argument("--tag", help="suffix of the case directory name, e.g. '_test' (default none)")
     ap.add_argument("--post-only", metavar="CASE", help="redo the reports, monitor plots and summary of a finished "
                                                        "case from its monitor files (no mesh, solve or ParaView)")
     a = ap.parse_args(argv)
@@ -1110,26 +1055,12 @@ def parse_args(argv):
             g[name] = getattr(a, opt)
     if a.p_back is not None:
         g["P_BACK"] = None if a.p_back.lower() == "1d" else float(a.p_back)
-    if a.solver is not None:
-        g["SOLVER"] = a.solver
     if a.max_iter is not None:
         g["MAX_ITERATIONS"] = a.max_iter
     if a.tag is not None:
         g["CASE_TAG"] = a.tag
     if a.init_from is not None:
         g["INIT_FROM"] = None if a.init_from.lower() == "none" else a.init_from
-    if a.transonic is not None:
-        g["TRANSONIC"] = a.transonic == "yes"
-    if a.ramp_iters is not None:
-        g["RAMP_ITERS"] = a.ramp_iters
-    if a.exhaust_t0 is not None:
-        g["T0_EXHAUST"] = a.exhaust_t0
-    if a.farfield_p is not None:
-        g["FARFIELD_P"] = a.farfield_p
-    if a.simplec is not None:
-        g["SIMPLEC"] = a.simplec == "yes"
-    if a.write_interval is not None:
-        g["WRITE_INTERVAL"] = a.write_interval
     return a.post_only
 
 if __name__ == "__main__":

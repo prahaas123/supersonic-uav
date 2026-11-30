@@ -1,4 +1,4 @@
-// Written by subsonic_detail_run.py for every case (values below: Mach 0.5, alpha 0, beta 0, 15 km)
+// Written by subsonic_run.py for every case (values below: Mach 0.5, alpha 0, beta 0, 15 km)
 
 // Freestream
 Uinf            (147.534 -0 0);

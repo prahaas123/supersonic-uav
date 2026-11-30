@@ -15,7 +15,7 @@ FoamFile
 // ============================================================================
 
 // Steady SIMPLE(C) iterations: deltaT 1, so time = iteration count. Iteration cap, write interval, monitor
-// interval and the moment reference point are written by subsonic_detail_run.py. The script also sets stopAt to
+// interval and the moment reference point are written by subsonic_run.py. The script also sets stopAt to
 // writeNow once the asymptotic stopping criteria are met (runTimeModifiable re-reads this file).
 #include "include/caseVars"
 

@@ -1,4 +1,4 @@
-// Written by subsonic_detail_run.py (example values)
+// Written by subsonic_run.py (example values)
 tEnd            20000;
 tWrite          1000;
 monitorInterval 10;

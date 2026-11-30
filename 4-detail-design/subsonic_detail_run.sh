@@ -5,7 +5,7 @@
 #SBATCH --job-name=subsonic_detail_run
 #SBATCH --account=def-jphickey
 #SBATCH --time=1-00:00:00
-#SBATCH --array=4
+#SBATCH --array=0-8
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=100
 #SBATCH --cpus-per-task=1
@@ -23,12 +23,8 @@ ALTITUDES=(0 1375 2750 4125 5500 6875 8250 9625 11000)
 # engine-face recovery for the back pressure: measured at Mach 0.1-0.3 and 0.9, linear in between for the others
 RECOVERIES=(0.9064 0.9182 0.9317 0.9372 0.9428 0.9484 0.9539 0.9595 0.9650)
 # outlet back pressure: '1d' = from the recovery above, or a value [Pa]
-P_BACKS=(1d 1d 1d 1d 53000 1d 1d 1d 1d)
-# solver: 'simple' = steady rhoSimpleFoam, 'lts' = two stages, rhoSimpleFoam then rhoPimpleFoam with local time
-# stepping from its field
-SOLVERS=(simple simple simple simple lts simple simple simple simple)
-STAGE1_ITERS=250   # 'lts' cases: steady iterations of the first stage
-INIT_FROM=none     # 'auto' restarts from the closest finished case on the same mesh
+P_BACKS=(1d 1d 1d 1d 1d 1d 1d 1d 1d)
+INIT_FROM=none     # 'auto' restarts from the closest finished case on the same mesh and altitude
 
 i=$SLURM_ARRAY_TASK_ID
 
@@ -46,15 +42,5 @@ pip install --no-index numpy matplotlib
 
 export SQUEUE_FORMAT='%i","%j","%t","%M","%L","%D","%C","%m","%b","%R'
 
-ARGS="--mach ${MACHS[$i]} --alpha ${ALPHAS[$i]} --beta ${BETAS[$i]} --altitude ${ALTITUDES[$i]} \
-      --recovery ${RECOVERIES[$i]} --p-back ${P_BACKS[$i]}"
-
-if [ "${SOLVERS[$i]}" = "lts" ]; then
-    # Two stages: rhoSimpleFoam from the freestream for STAGE1_ITERS, then rhoPimpleFoam LTS from that field
-    python3 subsonic_run.py $ARGS --solver simple --max-iter $STAGE1_ITERS --tag _stage1 --init-from none
-    [ $? -eq 1 ] && exit 1   # 2 = ran to the cap, unconverged (expected for stage 1); 1 = failed
-    STAGE1=$(ls -d ./detail_M${MACHS[$i]}_a${ALPHAS[$i]}_b${BETAS[$i]}_h*_stage1)
-    python3 subsonic_run.py $ARGS --solver lts --init-from $STAGE1
-else
-    python3 subsonic_run.py $ARGS --solver ${SOLVERS[$i]} --init-from $INIT_FROM
-fi
+python3 subsonic_run.py --mach ${MACHS[$i]} --alpha ${ALPHAS[$i]} --beta ${BETAS[$i]} --altitude ${ALTITUDES[$i]} \
+                        --recovery ${RECOVERIES[$i]} --p-back ${P_BACKS[$i]} --init-from $INIT_FROM

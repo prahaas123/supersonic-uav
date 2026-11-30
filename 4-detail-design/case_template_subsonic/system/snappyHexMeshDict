@@ -14,7 +14,7 @@ FoamFile
 }
 // ============================================================================
 
-// Refinement levels, layer sizes and the outside point, written by subsonic_detail_run.py.
+// Refinement levels, layer sizes and the outside point, written by subsonic_run.py.
 // Level n = BASE_SIZE / 2^n (0.4 m base: 3 = 50 mm, 4 = 25, 5 = 12.5, 6 = 6.25, 7 = 3.125,
 // 8 = 1.5625, 9 = 0.78125, 10 = 0.390625 mm)
 #include "include/meshVars"

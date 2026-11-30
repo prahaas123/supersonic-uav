@@ -20,13 +20,11 @@ internalField   uniform $pInf;      // absolute pressure
 
 boundaryField
 {
-    // Subsonic free stream: fixed at outflow faces, extrapolated at inflow faces (freestreamVelocity does the
-    // opposite), so one characteristic is imposed and one leaves on each face
+    // Free-stream static pressure on every outer face (7-12 vehicle lengths away). freestreamPressure (fixed
+    // only at outflow faces) let a far-field pressure mode grow at Mach 0.4-0.6 until the engine flow collapsed.
     farfield
     {
-        type            freestreamPressure;
-        freestreamValue uniform $pInf;
-        supersonic      false;
+        type            fixedValue;
         value           uniform $pInf;
     }
     symmetry
@@ -38,7 +36,7 @@ boundaryField
         type            zeroGradient;
     }
     // Engine back pressure: the 1D engine-face static pressure at the design corrected mass flow with an
-    // assumed recovery (PT_RECOVERY_EST in subsonic_detail_run.py), ramped down from near the engine-face
+    // assumed recovery (PT_RECOVERY_EST in subsonic_run.py), ramped down from near the engine-face
     // total pressure on a freestream start.
     // The engine-face mass flow is a result.
     outlet
@@ -46,7 +44,7 @@ boundaryField
         #include        "include/outletPressure"
     }
     // Convergent-nozzle exhaust: zeroGradient when the exit is subsonic (exit pressure follows the ambient),
-    // fixed at the sonic pressure when the nozzle chokes (written by subsonic_detail_run.py)
+    // fixed at the sonic pressure when the nozzle chokes (written by subsonic_run.py)
     exhaust
     {
         #include        "include/exhaustPressure"

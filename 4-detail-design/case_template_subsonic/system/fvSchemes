@@ -16,7 +16,7 @@ FoamFile
 
 // Steady, pressure-based (rhoSimpleFoam). Second-order TVD (limitedLinear) convection: bounded at the sharp
 // 1900 K / 870 m/s shear layer at the exhaust lip, where linearUpwind makes new temperature extrema.
-// A freestream start runs first on system/fvSchemes.firstOrder (subsonic_detail_run.py, FIRST_ORDER_ITERS).
+// A freestream start runs first on system/fvSchemes.firstOrder (subsonic_run.py, FIRST_ORDER_ITERS).
 ddtSchemes
 {
     default         steadyState;

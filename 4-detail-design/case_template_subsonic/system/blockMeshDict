@@ -16,5 +16,5 @@ FoamFile
 scale 1;
 
 // Background box of BASE_SIZE cubes: vertices, blocks and boundary (farfield, and symmetry at y = 0
-// for a half model) are written by subsonic_detail_run.py
+// for a half model) are written by subsonic_run.py
 #include "include/domain"

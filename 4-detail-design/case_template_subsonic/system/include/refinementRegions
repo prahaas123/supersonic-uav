@@ -1,4 +1,4 @@
-// Written by subsonic_detail_run.py (example values)
+// Written by subsonic_run.py (example values)
 refineFar   { mode inside; levels ((1e15 3)); }
 refineMid   { mode inside; levels ((1e15 4)); }
 refineNear  { mode inside; levels ((1e15 5)); }

@@ -1,4 +1,4 @@
-// Written by subsonic_detail_run.py (example: half model, 0.4 m background cells)
+// Written by subsonic_run.py (example: half model, 0.4 m background cells)
 vertices
 (
     (-4.8 0 -4.8)

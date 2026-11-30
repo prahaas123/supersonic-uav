@@ -1,4 +1,4 @@
-// Written by subsonic_detail_run.py: engine back pressure at the extension outlet (example values: 1D at
+// Written by subsonic_run.py: engine back pressure at the extension outlet (example values: 1D at
 // the design engine-face Mach 0.442 with recovery 0.97, ramped down over 500 iterations on a
 // freestream start)
 type            uniformFixedValue;

@@ -1,4 +1,4 @@
-// Written by subsonic_detail_run.py (example values)
+// Written by subsonic_run.py (example values)
 nCellsBetweenLevels 3;
 featureLevel        8;
 resolveFeatureAngle 30;
