@@ -1,7 +1,5 @@
 # Aerodynamic Design of a Small-Scale Supersonic UAV
 
----
-
 ## Overview
 
 - Goal: aerodynamic design of a 20 kg UAV cruising at **Mach 1.5, 15 km altitude**, powered by an air-breathing rotating detonation engine (RDE).
@@ -22,7 +20,7 @@
 - Structure (excluding engine) assumed at 6 kg → 9.63 kg available for payload and fuel.
 - Fuel mass chosen as 5 kg (6.3 L of Jet-A1) → approx. 350 km range and 13 min endurance at Mach 1.5.
 
-![Weight estimate](0-results/weight-estimate-charts.png)
+![Weight estimate](0-results/0-initial-sizing/weight-estimate-charts.png)
 
 ## 3. Constraint analysis
 
@@ -30,7 +28,7 @@
 - Allowable wing loading: 50–3500 N/m² → allowable wing area of 0.056–3.92 m².
   - Very broad range due to how the requirements were set.
 
-![Constraint diagram](0-results/constraint-analysis-supersonic.png)
+![Constraint diagram](0-results/0-initial-sizing/constraint-analysis-supersonic.png)
 
 ## 4. Parametric geometry
 
@@ -45,16 +43,16 @@
 - Forces are averaged over the final 10 % of each run; a run counts as converged when drift over that window is below 0.2 %.
 - Core scaling: 50 cores per case chosen as the best trade-off between wall time and allocation.
 
-![Core scaling](0-results/core_scaling.png)
+![Core scaling](0-results/1-optimization/core_scaling.png)
 
 - Grid independence: refinement level 4 (1.23 M cells) chosen.
 
-![Grid independence](0-results/grid_independence.png)
+![Grid independence](0-results/1-optimization/grid_independence.png)
 
 ## 6. Design space exploration
 
 - 512 designs sampled by Latin hypercube over the 14 variables ([dse.py](2-optimization/dse.py)).
-- Outputs per design: lift, drag, pitching moment about the CG, force coefficients, y⁺ and flow visualisations. All results are in [dse_results.csv](0-results/dse_results.csv).
+- Outputs per design: lift, drag, pitching moment about the CG, force coefficients, y⁺ and flow visualisations. All results are in [dse_results.csv](0-results/1-optimization/dse_results.csv).
 
 ## 7. Surrogate modelling and optimization
 
@@ -68,7 +66,7 @@
 - Constraints must hold at the surrogate mean ± 2σ to guard against surrogate error.
 - Each round proposes 5 well-spaced candidates. These are run in CFD, added to the data set, and the surrogates are refit. The loop was run 7 times, until R² ≥ 98.5 % for all three surrogates.
 
-![Surrogate cross-validation](0-results/surrogate_cv.png)
+![Surrogate cross-validation](0-results/1-optimization/surrogate_cv.png)
 
 - Sobol total-order indices (S_T) on the final surrogates: the fraction of each output's variance caused by each variable, including interactions.
   - Lift and pitching moment are dominated by incidence and twist.
@@ -97,7 +95,7 @@
 - Design 543 has the lowest drag of the designs that meet every constraint.
 - Drag of 173.0 N (50 % of available thrust), lift of 209.6 N, trimmed CG at 0.362 MAC.
 
-![Design 543](0-results/design543/geometry-diagonal.png)
+![Design 543](0-results/1-optimization/design543/geometry-diagonal.png)
 
 ## 9. Inlet Optimization & Design
 
@@ -106,14 +104,17 @@
 - Design space exploration: 60 designs sampled by Latin hypercube over the 5 variables ([dse.py](3-inlet-design/dse.py)). No seperate optimizer becuase the design space is small enough.
 - Design 39 picked: highest pressure recovery with a mass flow ratio of above 95% (will minimize drag from spillage at the inlet), minimal seperation, and small wetted area (will be lighter structurally)
 
-![Design 39 pressure side view](0-results/inlet_design_39/slice-pressure-side.png)
+![Design 39 pressure side view](0-results/2-inlet-design/inlet_design_39/slice-pressure-side.png)
 
-## Next Steps
+## 10. Detail Aerodynamic Design
 
 - Final aerodynamic surface design.
 - Checks on the final design:
   - multiple mach numbers and AoAs
   - static margin from the Cm slope
+
+## Next Steps
+
 - Component placement (fuel tanks, engine, inlet) and a CG envelope with a valid static margin in both subsonic and supersonic flight.
 
 ## Repository structure
@@ -124,5 +125,5 @@
 | [0-results/](0-results/) | figures, DSE results, trained surrogates and flow images |
 | [1-initial-sizing/](1-initial-sizing/) | weight estimate, constraint analysis and performance analysis |
 | [2-optimization/](2-optimization/) | low-resoltion supersonic case template, DSE driver, surrogates and optimizer |
-| [3-inlet-design/](3-detail-design/) | inlet design optimization based on RDE requirements |
-| [4-detail-design/](3-detail-design/) | higher-resolution subsonic & supersonic case templates |
+| [3-inlet-design/](3-inlet-design/) | inlet design optimization based on RDE requirements |
+| [4-detail-design/](4-detail-design/) | higher-resolution subsonic & supersonic case templates, detail aerodynamic validation |
