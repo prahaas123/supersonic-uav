@@ -1,4 +1,5 @@
 """LIBGL_ALWAYS_SOFTWARE=1 pvbatch --force-offscreen-rendering detail_post.py <case.foam> <images_dir>"""
+
 import json
 import os
 import sys
@@ -6,7 +7,11 @@ import sys
 from paraview import servermanager
 from paraview.simple import (OpenFOAMReader, Calculator, Slice, Clip, Reflect, Threshold, IntegrateVariables,
                              Text, CreateView, Show, ColorBy, GetColorTransferFunction, GetScalarBar, Render,
-                             SaveScreenshot, Delete)
+                             SaveScreenshot, Delete, MergeBlocks, Contour, MaskPoints, StreamTracerWithCustomSource)
+try:
+    from paraview.simple import Gradient
+except ImportError:
+    from paraview.simple import GradientOfUnstructuredDataSet as Gradient
 
 IMAGE_SIZE = [1920, 1080]
 COLORMAP = "Turbo"                   # ParaView preset for the scalar scenes
@@ -29,6 +34,16 @@ ISO_TOP = ([0.6, 0, 0.05], [-2.6, -3.4, 2.6], UPZ, 0.75)
 ISO_BOTTOM = ([0.6, 0, 0.05], [-2.6, -3.4, -2.6], UPZ, 0.75)
 ISO_AFT = ([0.9, 0, 0.05], [4.0, -3.2, 2.4], UPZ, 0.85)
 ISO_STN = ([0.9, 0, 0.08], [-1.0, -4.6, 1.5], UPZ, 0.62)
+VORTEX_Q_LEVELS = [10.0]             # normalised Q criterion of the vortex-core surfaces
+VORTEX_BOX = ([-1.0, -0.01, -1.0], [5.5, 1.51, 2.0])     # region of the gradient: x -1..4.5, y 0..1.5, z -1..1
+C_REF = 0.503                        # [m] reference chord, normalises Q
+VORTEX_U_RANGE = (0.0, 1.5)          # U / U_inf colour range of the vortex scenes
+# 3D perspective cameras: focal point, position, view up
+VORTEX_CAMERAS = {"aft high": ([1.5, 0, 0.1], [4.6, -2.9, 1.9], UPZ),
+                  "aft low": ([1.5, 0, 0.1], [4.6, -2.9, -1.6], UPZ),
+                  "front high": ([1.2, 0, 0.0], [-1.6, -2.6, 1.7], UPZ),
+                  "side": ([1.5, 0, 0.1], [1.5, -5.5, 0.3], UPZ),
+                  "top": ([2.0, 0, 0.0], [2.0, 0, 5.5], [0, 1, 0])}   # nose left, wake right
 STATIONS = [0.45, 0.85, 1.30, 1.70]
 NEAR_BOX = {"y": (-0.62, 0.62), "z": (-0.15, 0.35)}   # station cuts trimmed to the near field
 
@@ -362,4 +377,75 @@ scalar_scene("66 Surface - skin friction Cf (bottom)", "Cf", 0.0, 0.006, [SURF],
 scalar_scene("67 Surface - temperature", "T", 200.0, 340.0, [SURF], ISO_TOP, title="T [K]")
 lic_scene("68 Surface - shear lines (top)", ISO_TOP)
 lic_scene("69 Surface - shear lines (bottom)", ISO_BOTTOM)
+
+# vortices (subsonic): Q-criterion surfaces and streamlines through the cores, coloured by velocity
+def view3d(cam):
+    rv = view((*cam, 1.0))
+    rv.CameraParallelProjection = 0
+    rv.CameraViewAngle = 30
+    return rv
+
+def vortex_scenes(levels):
+    box = Clip(Input=MergeBlocks(Input=VOL))
+    box.ClipType = "Box"
+    box.ClipType.Position, box.ClipType.Length = VORTEX_BOX
+    box.Invert = 1                                       # keep the inside of the box
+    g = Gradient(Input=box)
+    g.ScalarArray = ["POINTS", "U"]
+    g.ComputeQCriterion = 1
+    g.ResultArrayName = "gradU"
+    g.QCriterionArrayName = "Q"
+    qn = Calculator(Input=g)
+    qn.AttributeType = "Point Data"
+    qn.ResultArrayName = "Qn"
+    qn.Function = f"Q*({C_REF}/{F['V_inf']})^2"
+    qn.UpdatePipeline(T_LATEST)
+    print("  Qn range", qn.PointData["Qn"].GetRange(), flush=True)
+    lo, hi = VORTEX_U_RANGE
+    mid = None
+    for lev in levels:
+        c = Contour(Input=qn)
+        c.ContourBy = ["POINTS", "Qn"]
+        c.Isosurfaces = [lev]
+        c.ComputeScalars = 0
+        c.UpdatePipeline(T_LATEST)
+        if c.GetDataInformation().GetNumberOfCells() == 0:
+            print(f"  Qn = {lev:g}: empty, skipped")
+            continue
+        mid = mid or c
+        for cam, cdef in VORTEX_CAMERAS.items():
+            rv = view3d(cdef)
+            for v in VEHICLE:
+                solid(Show(v, rv), GREY)
+            colour(Show(mirror(c), rv), rv, "VelocityRatio", lo, hi, title="U / U_inf")
+            save(rv, f"70 Vortex cores Qn {lev:g} {cam}")
+    if mid is None:
+        return
+    seeds = MaskPoints(Input=mid)           # streamlines start on the first vortex surface
+    seeds.OnRatio = 1
+    seeds.MaximumNumberofPoints = 400
+    seeds.RandomSampling = 1
+    seeds.GenerateVertices = 1
+    seeds.SingleVertexPerCell = 1
+    seeds.ProportionallyDistributeMaximumNumberOfPoints = 0
+    st = StreamTracerWithCustomSource(Input=qn, SeedSource=seeds)
+    st.Vectors = ["POINTS", "U"]
+    st.IntegrationDirection = "BOTH"
+    st.MaximumStreamlineLength = 6.0
+    st.UpdatePipeline(T_LATEST)
+    for cam in ("aft high", "front high", "top"):
+        rv = view3d(VORTEX_CAMERAS[cam])
+        for v in VEHICLE:
+            solid(Show(v, rv), GREY)
+        d = Show(mirror(st), rv)
+        d.LineWidth = 2.0
+        colour(d, rv, "VelocityRatio", lo, hi, title="U / U_inf")
+        save(rv, f"75 Streamlines {cam}")
+
+if (2 * F["q_inf"] / (G * F["p_inf"])) ** 0.5 < 1.0:      # free-stream Mach number < 1
+    print("vortices ...", flush=True)
+    try:
+        vortex_scenes(VORTEX_Q_LEVELS)
+    except Exception as e:                       # the other scenes are already written
+        print("  vortex scenes failed:", e)
 print("detail_post finished OK", flush=True)

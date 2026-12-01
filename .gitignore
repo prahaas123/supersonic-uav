@@ -8,3 +8,4 @@ archive
 *.stl
 0-results/
 4-detail-design/images*
+*vortex_post.py
