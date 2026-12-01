@@ -40,7 +40,6 @@ C_REF = 0.503                        # [m] reference chord, normalises Q
 VORTEX_U_RANGE = (0.0, 1.5)          # U / U_inf colour range of the vortex scenes
 # 3D perspective cameras: focal point, position, view up
 VORTEX_CAMERAS = {"aft high": ([1.5, 0, 0.1], [4.6, -2.9, 1.9], UPZ),
-                  "aft low": ([1.5, 0, 0.1], [4.6, -2.9, -1.6], UPZ),
                   "front high": ([1.2, 0, 0.0], [-1.6, -2.6, 1.7], UPZ),
                   "side": ([1.5, 0, 0.1], [1.5, -5.5, 0.3], UPZ),
                   "top": ([2.0, 0, 0.0], [2.0, 0, 5.5], [0, 1, 0])}   # nose left, wake right
@@ -413,8 +412,8 @@ def vortex_scenes(levels):
             print(f"  Qn = {lev:g}: empty, skipped")
             continue
         mid = mid or c
-        for cam, cdef in VORTEX_CAMERAS.items():
-            rv = view3d(cdef)
+        for cam in ("front high", "side", "top"):          # "aft high" is used by the streamlines only
+            rv = view3d(VORTEX_CAMERAS[cam])
             for v in VEHICLE:
                 solid(Show(v, rv), GREY)
             colour(Show(mirror(c), rv), rv, "VelocityRatio", lo, hi, title="U / U_inf")
