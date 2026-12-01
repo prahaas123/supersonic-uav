@@ -4,7 +4,7 @@
 #SBATCH --job-name=supersonic_detail_run
 #SBATCH --account=def-jphickey
 #SBATCH --time=1-00:00:00
-#SBATCH --array=0-0
+#SBATCH --array=0-4
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=100
 #SBATCH --cpus-per-task=1
@@ -14,11 +14,13 @@
 #SBATCH --mail-user=kprahaask@gmail.com
 #SBATCH --mail-type=END,FAIL,TIME_LIMIT_90
 
-# Cases: one entry per array index
-MACHS=(1.5)
-ALPHAS=(0)
-BETAS=(0)
-P_BACKS=(capture)
+# Cases: one entry per array index. Flight envelope: accelerate at 11 km to Mach 1.2, then climb
+# linearly to Mach 1.5 at 15 km
+MACHS=(1.1 1.2 1.3 1.4 1.5)
+ALPHAS=(0 0 0 0 0)
+BETAS=(0 0 0 0 0)
+ALTITUDES=(11000 11000 12333 13667 15000)     # [m]
+P_BACKS=(capture capture capture capture capture)
 INIT_FROM=none     # freestream + duct start with the back pressure ramped in; restarting from another Mach number crashes
 
 i=$SLURM_ARRAY_TASK_ID
@@ -38,4 +40,4 @@ pip install --find-links=$SCRATCH/pyfoam_wheel --no-index PyFoam matplotlib
 export SQUEUE_FORMAT='%i","%j","%t","%M","%L","%D","%C","%m","%b","%R'
 
 python3 supersonic_detail_run.py --mach ${MACHS[$i]} --alpha ${ALPHAS[$i]} --beta ${BETAS[$i]} \
-                                 --p-back ${P_BACKS[$i]} --init-from $INIT_FROM
+                                 --altitude ${ALTITUDES[$i]} --p-back ${P_BACKS[$i]} --init-from $INIT_FROM

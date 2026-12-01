@@ -17,12 +17,12 @@ MACH      = 1.5
 ALPHA_DEG = 0.0                  # angle of attack [deg]
 BETA_DEG  = 0.0                  # sideslip [deg], > 0 = wind from starboard
 CG        = (0.78, 0.0, 0.0)     # moment reference point / CG (x, y, z) [m], body axes
-# Mach, alpha, beta, the back pressure (P_BACK) and the initial field (INIT_FROM) can also be given on the
-# command line, e.g.  python3 supersonic_detail_run.py --mach 1.2 --alpha 2 --p-back capture
+# Mach, alpha, beta, altitude, the back pressure (P_BACK) and the initial field (INIT_FROM) can also be given
+# on the command line, e.g.  python3 supersonic_detail_run.py --mach 1.2 --alpha 2 --altitude 11000
 
 # ASSUMED VALUES
 # --- atmosphere and gas
-ALTITUDE_M    = 15000.0          # ISA: p_inf 12044.6 Pa, T_inf 216.65 K
+ALTITUDE_M    = 15000.0          # ISA altitude [m] (15 km: p_inf 12044.6 Pa, T_inf 216.65 K)
 GAMMA         = 1.4              # constant cp air, also used for the exhaust
 R_GAS         = 287.05           # [J/kg/K]
 SUTHERLAND_AS = 1.458e-6         # mu = As T^1.5 / (T + Ts)
@@ -171,7 +171,7 @@ def main():
                                   **mesh_stats(mesh_dir)})
             print(f"[mesh] done in {time.perf_counter() - t0:.0f} s")
 
-    case = f"./detail_M{MACH:g}_a{ALPHA_DEG:g}_b{BETA_DEG:g}"
+    case = f"./detail_M{MACH:g}_a{ALPHA_DEG:g}_b{BETA_DEG:g}_h{ALTITUDE_M / 1000:g}"
     print(f"\n{'=' * 60}\n {os.path.basename(case)}\n{'=' * 60}")
     print("[1/4] Copying the mesh and writing the flow condition ...")
     prepare_case(case, mesh_dir, flow)
@@ -681,6 +681,8 @@ def find_init_source(case, mesh_dir):
         if INIT_FROM == "auto" and m.get("stop_reason") not in ("stopping_criteria", "max_iterations", "time_limit"):
             continue        # still running (a parallel job) or failed
         f = m.get("flow", {})
+        if abs(f.get("altitude_m", ALTITUDE_M) - ALTITUDE_M) > 1.0:
+            continue        # another altitude: pressure and density levels too far off to start from
         d = (10.0 * abs(f.get("mach", math.inf) - MACH) + abs(f.get("alpha_deg", math.inf) - ALPHA_DEG)
              + abs(f.get("beta_deg", math.inf) - BETA_DEG))
         found.append((not m.get("converged"), d, src))
@@ -1054,6 +1056,7 @@ def parse_args(argv):
     ap.add_argument("--mach", type=float, help=f"freestream Mach number, > 1 (default {MACH:g})")
     ap.add_argument("--alpha", type=float, help=f"angle of attack [deg] (default {ALPHA_DEG:g})")
     ap.add_argument("--beta", type=float, help=f"sideslip [deg] (default {BETA_DEG:g})")
+    ap.add_argument("--altitude", type=float, help=f"ISA altitude [m] (default {ALTITUDE_M:g})")
     ap.add_argument("--p-back", help=f"outlet back pressure: a value [Pa], 'capture' or '1d' (default {P_BACK})")
     ap.add_argument("--init-from", help="initial field: 'auto', 'none' or a finished case directory "
                                         f"(default {INIT_FROM})")
@@ -1061,7 +1064,8 @@ def parse_args(argv):
                                                        "case from its monitor files (no mesh, solve or ParaView)")
     a = ap.parse_args(argv)
     g = globals()
-    for opt, name in (("mach", "MACH"), ("alpha", "ALPHA_DEG"), ("beta", "BETA_DEG")):
+    for opt, name in (("mach", "MACH"), ("alpha", "ALPHA_DEG"), ("beta", "BETA_DEG"),
+                      ("altitude", "ALTITUDE_M")):
         if getattr(a, opt) is not None:
             g[name] = getattr(a, opt)
     if a.p_back is not None:
