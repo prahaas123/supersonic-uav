@@ -40,7 +40,6 @@ B_REF = 1.107                    # span [m]
 MDOT_AIR   = 0.2635              # engine-face air mass flow target [kg/s] (a result, set by the back pressure)
 MDOT_FUEL  = 0.0216              # [kg/s] at MDOT_AIR; exhaust = air + fuel at this fuel-air ratio
 T0_EXHAUST = 2250.0              # exhaust total temperature [K] (assumed)
-P_EXHAUST  = 15065.0             # exhaust static pressure [Pa] (from the 343.75 N thrust estimate)
 EXHAUST_TURB_INTENSITY = 0.01
 EXHAUST_VISC_RATIO     = 10.0
 
@@ -276,13 +275,18 @@ def flow_conditions(geo, half):
     p_back = {"set": float(P_BACK) if mode == "set" else None, "1d": p_ef,
               "capture": (1.0 - P_BACK_MARGIN) * p_ef}[mode]
 
-    # 1D exhaust state (full exhaust area and mass flow), fuel at the design fuel-air ratio
+    # Convergent nozzle: subsonic exit at p_inf, else choked (sonic exit, fixed p)
     mdot_fuel = MDOT_FUEL * mdot_air / MDOT_AIR
     mdot_ex = mdot_air + mdot_fuel
-    M_ex = exhaust_mach(mdot_ex, geo["area"]["exhaust"], P_EXHAUST, T0_EXHAUST)
+    A_ex = geo["area"]["exhaust"]
+    M_amb = exhaust_mach(mdot_ex, A_ex, p, T0_EXHAUST)
+    choked = M_amb >= 1.0
+    M_ex = 1.0 if choked else M_amb
+    p_ex = (mdot_ex / A_ex / math.sqrt(GAMMA * (1.0 + 0.5 * (GAMMA - 1.0)) / (R_GAS * T0_EXHAUST))
+            if choked else p)
     T_ex = T0_EXHAUST / (1.0 + 0.5 * (GAMMA - 1.0) * M_ex ** 2)
     U_ex = M_ex * math.sqrt(GAMMA * R_GAS * T_ex)
-    rho_ex = P_EXHAUST / (R_GAS * T_ex)
+    rho_ex = p_ex / (R_GAS * T_ex)
     k_ex, omega_ex, _ = turbulence(U_ex, rho_ex, T_ex, EXHAUST_TURB_INTENSITY, EXHAUST_VISC_RATIO)
 
     return dict(
@@ -293,16 +297,17 @@ def flow_conditions(geo, half):
         U_vec=[U * math.cos(a) * math.cos(b), -U * math.sin(b), U * math.sin(a) * math.cos(b)],
         q_inf=0.5 * GAMMA * p * MACH ** 2, p0_inf=p0_inf, T0_inf=T0_inf,
         k_inf=k, omega_inf=omega, nut_inf=nut,
-        mdot_air=mdot_air, mdot_fuel=mdot_fuel, mdot_exhaust=mdot_ex, T0_exhaust=T0_EXHAUST, p_exhaust=P_EXHAUST,
+        mdot_air=mdot_air, mdot_fuel=mdot_fuel, mdot_exhaust=mdot_ex, T0_exhaust=T0_EXHAUST, p_exhaust=p_ex,
         engine_face_area=ef["area"], engine_face_x=ef["x"], engine_face_centre=ef["centre"],
         engine_face_radius=ef["radius"], outlet_x=ef["x_outlet"], pt_recovery_est=recovery,
         mach_engine_face_1d=M_ef, p_engine_face_1d=p_ef,
         p_back=p_back, p_back_mode=mode, p_back_set=mode != "1d",
         capture_area=CAPTURE_AREA, k_install=K_INSTALL, p_back_margin=P_BACK_MARGIN,
         p_back_start=p0_ef - P_START_FRAC * (p0_ef - p_back), ramp_iters=RAMP_ITERS,
+        exhaust_mach_ambient_1d=M_amb, exhaust_choked=choked,
         exhaust_mach_1d=M_ex, exhaust_T_1d=T_ex, exhaust_U_1d=U_ex, exhaust_rho_1d=rho_ex,
-        exhaust_supersonic=M_ex >= 1.0, exhaust_U_vec=[U_ex * c for c in geo["normal"]["exhaust"]],
-        exhaust_thrust_1d=mdot_ex * U_ex + (P_EXHAUST - p) * geo["area"]["exhaust"],
+        exhaust_U_vec=[U_ex * c for c in geo["normal"]["exhaust"]],
+        exhaust_thrust_1d=mdot_ex * U_ex + (p_ex - p) * A_ex,
         k_exhaust=k_ex, omega_exhaust=omega_ex,
         **wall_pressure_terms(geo, CG),
     )
@@ -316,10 +321,10 @@ def print_conditions(f):
           f"{f['p_back']:.0f} Pa ({back_pressure_source(f)})")
     print(f"  1D engine face: {f['mdot_air']:.4f} kg/s, recovery {f['pt_recovery_est']:.4f} -> Mach "
           f"{f['mach_engine_face_1d']:.3f}, p {f['p_engine_face_1d']:.0f} Pa")
-    print(f"  exhaust {f['mdot_exhaust']:g} kg/s, T0 {f['T0_exhaust']:g} K, p {f['p_exhaust']:g} Pa -> 1D Mach "
-          f"{f['exhaust_mach_1d']:.3f}, U {f['exhaust_U_1d']:.0f} m/s, gross thrust {f['exhaust_thrust_1d']:.1f} N")
-    if not f["exhaust_supersonic"]:
-        print("  WARNING: the 1D exhaust is subsonic, its static pressure is left free (zeroGradient)")
+    print(f"  exhaust {f['mdot_exhaust']:.4f} kg/s, T0 {f['T0_exhaust']:g} K -> "
+          + (f"choked: sonic exit at p {f['p_exhaust']:.0f} Pa (fixed)" if f["exhaust_choked"] else
+             f"subsonic exit, 1D Mach {f['exhaust_mach_1d']:.3f} at p_inf (pressure left free)")
+          + f", U {f['exhaust_U_1d']:.0f} m/s, gross thrust {f['exhaust_thrust_1d']:.1f} N")
 
 def back_pressure_source(f):
     mode = f.get("p_back_mode", "set" if f.get("p_back_set") else "1d")    # older metrics.json: no mode
@@ -583,8 +588,8 @@ def prepare_case(case, mesh_dir, f):
                "type            zeroGradient;\n" if WALL_TEMPERATURE is None else
                f"type            fixedValue;\nvalue           uniform {WALL_TEMPERATURE:.6g};\n")
     write_text(path("0", "include", "exhaustPressure"),
-               f"type            fixedValue;\nvalue           uniform {P_EXHAUST:.8g};\n"
-               if f["exhaust_supersonic"] else "type            zeroGradient;\n")
+               f"type            fixedValue;\nvalue           uniform {f['p_exhaust']:.8g};\n"
+               if f["exhaust_choked"] else "type            zeroGradient;\n")
     write_text(path("constant", "include", "gasVars"), "\n".join([
         "// Written by supersonic_detail_run.py",
         f"gasMolWeight    {v(8314.46261815324 / R_GAS)};",

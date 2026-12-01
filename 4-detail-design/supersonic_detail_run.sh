@@ -14,8 +14,7 @@
 #SBATCH --mail-user=kprahaask@gmail.com
 #SBATCH --mail-type=END,FAIL,TIME_LIMIT_90
 
-# Cases: one entry per array index. Flight envelope: accelerate at 11 km to Mach 1.2, then climb
-# linearly to Mach 1.5 at 15 km
+# Cases: one entry per array index
 MACHS=(1.1 1.2 1.3 1.4 1.5)
 ALPHAS=(0 0 0 0 0)
 BETAS=(0 0 0 0 0)
