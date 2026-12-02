@@ -55,9 +55,9 @@ P_BACK          = "capture"      # outlet static pressure: a value [Pa], "captur
 # settling. The back pressure is the 1D engine-face static pressure at the
 # capture mass flow with recovery K_INSTALL x normal-shock recovery at MACH, lowered by P_BACK_MARGIN so
 # the inlet stays just supercritical. The exhaust carries the capture flow plus fuel at the same fuel-air
-# ratio. Calibrated at Mach 1.5, alpha 0 (runs/bp30000: 30000 Pa, 0.2672 kg/s, recovery 0.7747).
+# ratio. Calibrated at Mach 1.1, alpha 0 (40000 Pa: shock at the lip, recovery 0.9458).
 CAPTURE_AREA    = 0.0031225      # [m2] inlet capture area (0-results/inlet_design_39/metrics.json)
-K_INSTALL       = 0.833          # installed engine-face recovery / normal-shock recovery (0.7747 / 0.9298)
+K_INSTALL       = 0.947          # installed engine-face recovery / normal-shock recovery (0.9458 / 0.9989)
 P_BACK_MARGIN   = 0.03           # fraction below the 1D critical back pressure
 RAMP_ITERS      = 1500           # back pressure ramps down to P_BACK over these iterations (freestream start) ...
 P_START_FRAC    = 0.2            # ... from p0_face - P_START_FRAC * (p0_face - P_BACK)
