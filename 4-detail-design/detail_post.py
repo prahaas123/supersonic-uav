@@ -270,10 +270,10 @@ def checks():
         post["yplus"][patch] = {"avg": I["yPlus"] / I["Area"], "max": r.CellData["yPlus"].GetRange()[1],
                                 "area_m2": I["Area"]}
     for name in ("p", "T", "Mach", "TurbulentViscosityRatio", "rho", "PressureRecovery"):
-        if name in VOL.PointData.keys():
-            post["field_range"][name] = list(VOL.PointData[name].GetRange())
+        if name in VOL_VIEW.PointData.keys():
+            post["field_range"][name] = list(VOL_VIEW.PointData[name].GetRange())
     try:
-        th = Threshold(Input=VOL_RAW)
+        th = Threshold(Input=without_extension(VOL_RAW))
         th.Scalars = ["CELLS", "p"]
         try:
             th.LowerThreshold, th.UpperThreshold = 0.0, LOW_P_LIMIT
