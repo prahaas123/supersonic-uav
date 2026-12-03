@@ -139,7 +139,7 @@ ASYMPTOTE = {
     "CD":            1.0e-4,     # 1 drag count
     "CL":            5.0e-4,
     "Cm_pitch":      5.0e-4,
-    "mdot_engine_face": 3.0e-3,  # [kg/s] complete aircraft, the free variable (back pressure is imposed)
+    "mdot_engine_face": 1.0e-3,  # [kg/s] complete aircraft, the free variable (back pressure is imposed)
 }
 ASYMPTOTE_WINDOW        = 2000  # [iterations]
 ASYMPTOTE_MIN_ITER      = 6000  # no check before this iteration
