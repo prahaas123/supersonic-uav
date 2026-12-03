@@ -4,22 +4,22 @@
 #SBATCH --job-name=supersonic_detail_run
 #SBATCH --account=def-jphickey
 #SBATCH --time=1-00:00:00
-#SBATCH --array=0-4
+#SBATCH --array=0-9
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=100
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=50G
+#SBATCH --mem=150G
 #SBATCH --output=supersonic_detail_run_%a.log
 #SBATCH --open-mode=append
 #SBATCH --mail-user=kprahaask@gmail.com
 #SBATCH --mail-type=END,FAIL,TIME_LIMIT_90
 
 # Cases: one entry per array index
-MACHS=(1.1 1.2 1.3 1.4 1.5)
-ALPHAS=(0 0 0 0 0)
-BETAS=(0 0 0 0 0)
-ALTITUDES=(11000 11000 12333 13667 15000)     # [m]
-P_BACKS=(plug plug plug plug plug)
+MACHS=(1.1 1.1 1.2 1.2 1.3 1.3 1.4 1.4 1.5 1.5)
+ALPHAS=(-2 2 -2 2 -2 2 -2 2 -2 2)
+BETAS=(0 0 0 0 0 0 0 0 0 0)
+ALTITUDES=(11000 11000 11000 11000 12333 12333 13667 13667 15000 15000)     # [m]
+P_BACKS=(plug plug plug plug plug plug plug plug plug plug)
 INIT_FROM=none     # freestream + duct start with the back pressure ramped in; restarting from another Mach number crashes
 
 i=$SLURM_ARRAY_TASK_ID
