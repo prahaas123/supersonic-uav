@@ -19,7 +19,7 @@ MACHS=(1.1 1.2 1.3 1.4 1.5)
 ALPHAS=(0 0 0 0 0)
 BETAS=(0 0 0 0 0)
 ALTITUDES=(11000 11000 12333 13667 15000)     # [m]
-P_BACKS=(capture capture capture capture capture)
+P_BACKS=(plug plug plug plug plug)
 INIT_FROM=none     # freestream + duct start with the back pressure ramped in; restarting from another Mach number crashes
 
 i=$SLURM_ARRAY_TASK_ID

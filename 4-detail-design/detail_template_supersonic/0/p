@@ -36,8 +36,8 @@ boundaryField
     {
         type            zeroGradient;
     }
-    // Engine back pressure, 1D estimate at the target mass flow with an assumed recovery (PT_RECOVERY_EST),
-    // ramped down on a freestream start. The engine-face mass flow is a result.
+    // Outlet pressure behind the engine throat (P_BACK in supersonic_detail_run.py), ramped down on a
+    // freestream start. The engine-face mass flow is a result.
     outlet
     {
         #include        "include/outletPressure"

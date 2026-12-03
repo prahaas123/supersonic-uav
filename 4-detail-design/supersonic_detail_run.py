@@ -43,22 +43,26 @@ T0_EXHAUST = 2250.0              # exhaust total temperature [K] (assumed)
 EXHAUST_TURB_INTENSITY = 0.01
 EXHAUST_VISC_RATIO     = 10.0
 
-# --- engine-face back pressure. A straight extension of the engine-face section (1.5 D, in the CAD) ends in
-#     the outlet patch, which holds a fixed static pressure; the engine-face quantities, mass flow included,
-#     are results sampled on the engine-face plane (as 3-inlet-design/run_inlet.py)
+# --- engine face. The engine extension after the engine face (build_uav.py) contracts to a throat (the engine's
+#     choked injector, area from the STL) and diverges to the outlet patch, which holds a fixed static pressure;
+#     the engine-face quantities, mass flow included, are results sampled on the engine-face plane
 PT_RECOVERY_EST = 0.94 * 0.979   # engine-face p0 / p0_inf assumed for the 1D back pressure: 2D external
                                  # compression x S-duct recovery of design 39 (0-results/inlet_dse_results.csv)
-P_BACK          = "capture"      # outlet static pressure: a value [Pa], "capture" (below), or None = 1D value
-                                 # at MDOT_AIR with PT_RECOVERY_EST
-# "capture": the inlet swallows its whole capture stream tube (rho_inf V_inf CAPTURE_AREA), the only state
-# that converges; with spillage (back pressure above critical) the engine-face mass flow cycles without
-# settling. The back pressure is the 1D engine-face static pressure at the
-# capture mass flow with recovery K_INSTALL x normal-shock recovery at MACH, lowered by P_BACK_MARGIN so
-# the inlet stays just supercritical. The exhaust carries the capture flow plus fuel at the same fuel-air
-# ratio. Calibrated at Mach 1.1, alpha 0 (40000 Pa: shock at the lip, recovery 0.9458).
+P_BACK          = "plug"         # "plug" (below), outlet static pressure [Pa], "capture" (below), or None = 1D
+                                 # value at MDOT_AIR with PT_RECOVERY_EST
+# "plug": the throat chokes and sets the engine's demand, the inlet finds its own operating point (shock
+# position, recovery, spillage). The outlet pressure is PLUG_P_EXIT_FRAC x the estimated engine-face p0, low
+# enough for supersonic flow to the outlet. The exhaust carries the estimated mass flow plus fuel: the capture
+# flow, or the choked throat flow (THROAT_CD) at recovery K_INSTALL x normal shock if that is lower.
+# "capture": the 1D engine-face static pressure at the capture mass flow (rho_inf V_inf CAPTURE_AREA) with
+# recovery K_INSTALL x normal-shock recovery, lowered by P_BACK_MARGIN; with spillage (back pressure above
+# critical) the engine-face mass flow cycles without settling.
 CAPTURE_AREA    = 0.0031225      # [m2] inlet capture area (0-results/inlet_design_39/metrics.json)
-K_INSTALL       = 0.947          # installed engine-face recovery / normal-shock recovery (0.9458 / 0.9989)
+K_INSTALL       = 0.927          # installed engine-face recovery / normal-shock recovery (M1.1-1.4 near critical)
 P_BACK_MARGIN   = 0.03           # fraction below the 1D critical back pressure
+PLUG_P_EXIT_FRAC = 0.2           # outlet pressure / estimated engine-face p0
+THROAT_CD        = 0.985         # throat mass flow / ideal choked flow at the engine-face p0 and T0_inf
+CHOKE_RATIO_MIN  = 0.95          # below this the throat is reported as not choked
 RAMP_ITERS      = 1500           # back pressure ramps down to P_BACK over these iterations (freestream start) ...
 P_START_FRAC    = 0.2            # ... from p0_face - P_START_FRAC * (p0_face - P_BACK)
 MDOT_TARGET_TOL_PCT = 0.5        # engine-face mass flow vs MDOT_AIR, reported only (it is a result)
@@ -102,6 +106,7 @@ REFINEMENT_BOXES = {
     "refineBody":  ((-0.30, -0.60,  -0.16),  (1.75, 0.60,  0.34), 0.00625),
     "refineInlet": (( 0.62, -0.07,  -0.045), (1.06, 0.07,  0.20), 0.003125),  # STAR: z 0.14 (lip shock / spillage)
     "refinePlume": (( 1.38, -0.15,  -0.15),  (2.60, 0.15,  0.15), 0.00625),   # STAR: x 1.80, +/-0.12
+    "refineEngine": (( 1.02, -0.045, -0.045), (1.21, 0.045, 0.045), 0.003125),  # engine extension (throat)
 }
 
 PRISM_LAYERS         = 5
@@ -240,6 +245,11 @@ def subsonic_mach(mdot, area, p0, T0):
         lo, hi = (mid, hi) if flux(mid) < mdot / area else (lo, mid)
     return 0.5 * (lo + hi)
 
+def choked_mass_flow(area, p0, T0):
+    g = GAMMA
+    return (area * p0 * math.sqrt(g / (R_GAS * T0))
+            * (2.0 / (g + 1.0)) ** (0.5 * (g + 1.0) / (g - 1.0)))
+
 def turbulence(U, rho, T, intensity, visc_ratio):
     # (k, omega, nut) from a turbulence intensity and a viscosity ratio
     k = 1.5 * (intensity * U) ** 2
@@ -257,23 +267,33 @@ def flow_conditions(geo, half):
         raise SystemExit(f"Mach {MACH:g}: the far field of this template is supersonic (Mach > 1 only)")
 
     # 1D engine face -> outlet back pressure. Mass flow and recovery: the capture stream tube with the
-    # installed normal-shock recovery ("capture"), else the target MDOT_AIR with PT_RECOVERY_EST
+    # installed normal-shock recovery ("capture"; "plug": or the choked throat flow if lower), else the target
+    # MDOT_AIR with PT_RECOVERY_EST
     p0_inf, T0_inf = p * iso ** (GAMMA / (GAMMA - 1.0)), T * iso
     ef = geo["engine_face"]
-    mode = "1d" if P_BACK is None else "capture" if P_BACK == "capture" else "set"
-    if mode == "capture":
-        mdot_air = rho * U * CAPTURE_AREA
+    mode = "1d" if P_BACK is None else P_BACK if P_BACK in ("capture", "plug") else "set"
+    mdot_capture = rho * U * CAPTURE_AREA
+    mdot_choked = None
+    if mode in ("capture", "plug"):
+        mdot_air = mdot_capture
         recovery = K_INSTALL * normal_shock_recovery(MACH)
     else:
         mdot_air, recovery = MDOT_AIR, PT_RECOVERY_EST
     p0_ef = recovery * p0_inf
+    if mode == "plug":
+        if ef["throat_area"] > 0.95 * ef["area"]:
+            raise SystemExit(f"the engine extension has no throat ({ef['throat_area'] * 1e4:.2f} cm2 vs "
+                             f"{ef['area'] * 1e4:.2f} cm2 at the engine face): 'plug' needs the uav.stl of "
+                             "build_uav.py")
+        mdot_choked = THROAT_CD * choked_mass_flow(ef["throat_area"], p0_ef, T0_inf)
+        mdot_air = min(mdot_capture, mdot_choked)
     M_ef = subsonic_mach(mdot_air, ef["area"], p0_ef, T0_inf)
     if M_ef is None:
         raise SystemExit(f"{mdot_air:.4f} kg/s is above the choked mass flow of the engine face at recovery "
                          f"{recovery:.4f}")
     p_ef = p0_ef / (1.0 + 0.5 * (GAMMA - 1.0) * M_ef ** 2) ** (GAMMA / (GAMMA - 1.0))
     p_back = {"set": float(P_BACK) if mode == "set" else None, "1d": p_ef,
-              "capture": (1.0 - P_BACK_MARGIN) * p_ef}[mode]
+              "capture": (1.0 - P_BACK_MARGIN) * p_ef, "plug": PLUG_P_EXIT_FRAC * p0_ef}[mode]
 
     # Convergent nozzle: subsonic exit at p_inf, else choked (sonic exit, fixed p)
     mdot_fuel = MDOT_FUEL * mdot_air / MDOT_AIR
@@ -303,6 +323,9 @@ def flow_conditions(geo, half):
         mach_engine_face_1d=M_ef, p_engine_face_1d=p_ef,
         p_back=p_back, p_back_mode=mode, p_back_set=mode != "1d",
         capture_area=CAPTURE_AREA, k_install=K_INSTALL, p_back_margin=P_BACK_MARGIN,
+        mdot_capture=mdot_capture, mdot_choked_1d=mdot_choked, throat_area=ef["throat_area"],
+        throat_x=ef["throat_x"], outlet_area=ef["outlet_area"], throat_cd=THROAT_CD,
+        plug_p_exit_frac=PLUG_P_EXIT_FRAC,
         p_back_start=p0_ef - P_START_FRAC * (p0_ef - p_back), ramp_iters=RAMP_ITERS,
         exhaust_mach_ambient_1d=M_amb, exhaust_choked=choked,
         exhaust_mach_1d=M_ex, exhaust_T_1d=T_ex, exhaust_U_1d=U_ex, exhaust_rho_1d=rho_ex,
@@ -321,6 +344,12 @@ def print_conditions(f):
           f"{f['p_back']:.0f} Pa ({back_pressure_source(f)})")
     print(f"  1D engine face: {f['mdot_air']:.4f} kg/s, recovery {f['pt_recovery_est']:.4f} -> Mach "
           f"{f['mach_engine_face_1d']:.3f}, p {f['p_engine_face_1d']:.0f} Pa")
+    if f["p_back_mode"] == "plug":
+        print(f"  throat x {f['throat_x']:.4f} m, {f['throat_area'] * 1e4:.2f} cm2 (outlet {f['outlet_area'] * 1e4:.2f}"
+              f" cm2): choked flow {f['mdot_choked_1d']:.4f} kg/s at Cd {f['throat_cd']:g}, capture flow "
+              f"{f['mdot_capture']:.4f} kg/s -> "
+              + ("supercritical" if f["mdot_choked_1d"] >= f["mdot_capture"] else
+                 f"subcritical, {100 * (1 - f['mdot_air'] / f['mdot_capture']):.1f} % spilled") + " (1D)")
     print(f"  exhaust {f['mdot_exhaust']:.4f} kg/s, T0 {f['T0_exhaust']:g} K -> "
           + (f"choked: sonic exit at p {f['p_exhaust']:.0f} Pa (fixed)" if f["exhaust_choked"] else
              f"subsonic exit, 1D Mach {f['exhaust_mach_1d']:.3f} at p_inf (pressure left free)")
@@ -328,6 +357,8 @@ def print_conditions(f):
 
 def back_pressure_source(f):
     mode = f.get("p_back_mode", "set" if f.get("p_back_set") else "1d")    # older metrics.json: no mode
+    if mode == "plug":
+        return f"choked plug: {100 * f['plug_p_exit_frac']:g} % of the estimated engine-face p0"
     if mode == "capture":
         return (f"capture: 1D at the capture flow, recovery K_INSTALL {f['k_install']:g} x normal shock, "
                 f"{100 * f['p_back_margin']:g} % below")
@@ -369,12 +400,18 @@ def geometry_info(path):
         area_moment[name] = np.cross(p.mean(axis=1), n).sum(axis=0).tolist()   # sum of r x n dA about 0
         normal[name] = list(s / np.linalg.norm(s)) if np.linalg.norm(s) > 0 else [0.0, 0.0, 0.0]
         centre[name] = [float(c) for c in (a[:, None] * p.mean(axis=1)).sum(axis=0) / a.sum()]
-    # Engine face: the upstream end of the straight extension (along x), the same section as the outlet
+    # Engine face: the upstream end of the extension (along x, circular sections on the outlet axis); throat:
+    # the smallest radius of the extension
     if abs(normal["outlet"][0]) < 0.999:
         raise SystemExit(f"{path}: the outlet must be a plane normal to x (normal {normal['outlet']})")
-    x_ef = float(np.asarray(verts["extension"], dtype=float)[:, 0].min())
-    engine_face = {"x": x_ef, "centre": [x_ef, centre["outlet"][1], centre["outlet"][2]], "area": area["outlet"],
-                   "radius": math.sqrt(area["outlet"] / math.pi), "x_outlet": centre["outlet"][0]}
+    ext = np.asarray(verts["extension"], dtype=float)
+    r_ext = np.hypot(ext[:, 1] - centre["outlet"][1], ext[:, 2] - centre["outlet"][2])
+    x_ef = float(ext[:, 0].min())
+    r_ef = float(r_ext[ext[:, 0] < x_ef + 1e-5].mean())
+    i_t = int(np.argmin(r_ext))
+    engine_face = {"x": x_ef, "centre": [x_ef, centre["outlet"][1], centre["outlet"][2]], "area": math.pi * r_ef ** 2,
+                   "radius": r_ef, "x_outlet": centre["outlet"][0], "outlet_area": area["outlet"],
+                   "throat_area": math.pi * float(r_ext[i_t]) ** 2, "throat_x": float(ext[i_t, 0])}
     # Duct start region: the inlet duct downstream of its last vertex shared with the inlet lip or the
     # airframe (and of the whole lip), so the capture opening lies upstream of it and the duct walls,
     # extension and outlet close it all round
@@ -851,8 +888,8 @@ def histories(case, f):
     I = {"engine_face": S * (on_t("engine_face_pressure", sfv, 0) + on_t("engine_face_momentum", sfv, 0)),
          "exhaust": S * (on_t("forces_exhaust", "force.dat", 3) + on_t("exhaust_momentum", sfv, 0))}
     # Stream thrusts reported with p - p_inf (the exhaust one is the gross thrust). The net force stays the closed
-    # balance in absolute pressure, = Fx_body + StreamThrust_engine_face - StreamThrust_exhaust up to p_inf x the
-    # extension wall's axial area (zero for the straight extension) and the STL closure (summary).
+    # balance in absolute pressure (walls, engine-face plane, exhaust; the extension is the engine's),
+    # = Fx_body + StreamThrust_engine_face - StreamThrust_exhaust up to the STL closure (summary).
     h["StreamThrust_engine_face"] = I["engine_face"] - pinf * f["engine_face_area"]
     h["StreamThrust_exhaust"] = -(I["exhaust"] - pinf * f["exhaust_Sf"][0])
     h["Fx_net_with_engine"] = Fx_abs + I["engine_face"] + I["exhaust"]
@@ -1000,7 +1037,28 @@ def format_summary(m):
               f"  {'boundary':<14s} {'Fx_total':>10s} {'Fx_press':>10s} {'Fx_shear':>10s} {'Fz_total':>10s}"]
     lines += [f"  {r['boundary']:<14s} {r['Fx_total']:10.3f} {r['Fx_pressure']:10.3f} "
               f"{r['Fx_shear']:10.3f} {r['Fz_total']:10.3f}" for r in m["breakdown"]]
-    if "p_back" in f and "mdot_engine_face" in rep:
+    if f.get("p_back_mode") == "plug" and "mdot_engine_face" in rep:
+        mdot, rec = rep["mdot_engine_face"], rep["PressureRecovery_engine_face"]
+        spill = 1.0 - mdot / f["mdot_capture"]
+        cd = mdot / choked_mass_flow(f["throat_area"], rec * f["p0_inf"], f["T0_inf"])
+        exhaust_off = mdot / f["mdot_air"] - 1.0
+        lines += ["", "== Engine face (choked plug: the throat sets the engine demand, mass flow a result) ==",
+                  f"  throat {f['throat_area'] * 1e4:.2f} cm2 at x {f['throat_x']:.4f} m, outlet pressure "
+                  f"{f['p_back']:.0f} Pa ({back_pressure_source(f)})",
+                  f"  mass flow {mdot:.4f} kg/s, capture flow {f['mdot_capture']:.4f} -> "
+                  + ("supercritical (full capture)" if spill < 0.01 else
+                     f"SUBCRITICAL: {100 * spill:.2f} % spilled"),
+                  f"  recovery {rec:.4f} = {rec / normal_shock_recovery(f['mach']):.4f} x normal shock "
+                  f"(1D estimate {f['pt_recovery_est']:.4f})",
+                  f"  throat discharge coefficient {cd:.4f} (mass flow / ideal choked flow at the engine-face p0; "
+                  f"THROAT_CD {f['throat_cd']:g})"
+                  + ("" if cd >= CHOKE_RATIO_MIN else " -> NOT CHOKED: lower PLUG_P_EXIT_FRAC")]
+        if abs(exhaust_off) * 100.0 > MDOT_TARGET_TOL_PCT:
+            lines.append(f"  EXHAUST OFF: it carries {f['mdot_air']:.4f} kg/s air, the engine face {mdot:.4f} "
+                         f"({100 * exhaust_off:+.2f} %)"
+                         + (f"; rerun with THROAT_CD = {cd:.4f} and K_INSTALL = "
+                            f"{rec / normal_shock_recovery(f['mach']):.4f}" if cd >= CHOKE_RATIO_MIN else ""))
+    elif "p_back" in f and "mdot_engine_face" in rep:
         ratio = rep["mdot_engine_face"] / f["mdot_air"]
         capture = f.get("p_back_mode") == "capture"
         lines += ["", "== Engine face (back pressure fixed at the extension outlet, mass flow a result) ==",
@@ -1062,7 +1120,8 @@ def parse_args(argv):
     ap.add_argument("--alpha", type=float, help=f"angle of attack [deg] (default {ALPHA_DEG:g})")
     ap.add_argument("--beta", type=float, help=f"sideslip [deg] (default {BETA_DEG:g})")
     ap.add_argument("--altitude", type=float, help=f"ISA altitude [m] (default {ALTITUDE_M:g})")
-    ap.add_argument("--p-back", help=f"outlet back pressure: a value [Pa], 'capture' or '1d' (default {P_BACK})")
+    ap.add_argument("--p-back", help=f"outlet back pressure: 'plug', a value [Pa], 'capture' or '1d' "
+                                     f"(default {P_BACK})")
     ap.add_argument("--init-from", help="initial field: 'auto', 'none' or a finished case directory "
                                         f"(default {INIT_FROM})")
     ap.add_argument("--post-only", metavar="CASE", help="redo the reports, monitor plots and summary of a finished "
@@ -1075,7 +1134,7 @@ def parse_args(argv):
             g[name] = getattr(a, opt)
     if a.p_back is not None:
         v = a.p_back.lower()
-        g["P_BACK"] = "capture" if v == "capture" else None if v == "1d" else float(v)
+        g["P_BACK"] = v if v in ("capture", "plug") else None if v == "1d" else float(v)
     if a.init_from is not None:
         g["INIT_FROM"] = None if a.init_from.lower() == "none" else a.init_from
     return a.post_only
