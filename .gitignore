@@ -5,7 +5,8 @@ calculations.md
 archive
 *.vsp3
 *pycache*
-5-paper/
+5-structural-design/
+6-paper/
 *.stl
 0-results/3-detail-design/subsonic/
 0-results/3-detail-design/supersonic/
