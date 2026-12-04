@@ -5,8 +5,8 @@ from matplotlib.widgets import Slider, Button
 from matplotlib.lines import Line2D
 
 G = 9.80665
-S_REF = 1.20        # m^2, reference area the CFD Cd is normalised on (full wing, design_baseline)
-K_SUB = 0.15        # subsonic induced-drag factor, 1/(pi*AR*e)
+S_REF = 0.5        # m^2, reference area the CFD Cd is normalised on (full wing, design_baseline)
+K_SUB = 0.26        # subsonic induced-drag factor, 1/(pi*AR*e)
 BETA_FLOOR = 0.4583 # beta at M = 1.10; linear theory is invalid closer to M = 1
 M_DD, M_PEAK = 0.95, 1.10
 
@@ -127,14 +127,14 @@ DEFAULTS = dict(
     T_ref     = 343.0,    # N    -- thrust at the cruise condition
     alt_cr    = 15000,    # m    -- matches the CFD design point
     mach      = 1.50,
-    cd_ref    = 0.01278,  # design_baseline: 290.85 N / (18971 Pa * 1.20 m^2)
-    cd0_sub   = 0.0053,   # design_baseline viscous drag only: 121.27 N / (18971 Pa * 1.20 m^2)
+    cd_ref    = 0.0193,   # design_baseline: 290.85 N / (18971 Pa * 1.20 m^2)
+    cd0_sub   = 0.012,    # design_baseline viscous drag only: 121.27 N / (18971 Pa * 1.20 m^2)
     wing_share= 0.40,     # fraction of zero-lift drag that scales with wing area
-    wave_n    = 1.00,     # transonic pinch severity; n=1 gives a 2.4x peak
+    wave_n    = 0.03,     # transonic pinch severity; n=1 gives a 2.4x peak
     suction   = 0.00,     # 0 = supersonic LE (K = beta/4), 0.6 = subsonic LE
     CL_use    = 0.20,     # max usable cruise CL -> right-hand W/S bound
     M_acc     = 1.10,
-    alt_acc   = 12000,    # m
+    alt_acc   = 11000,    # m
     dVdt      = 2.0,      # m/s^2
     RC        = 30,       # m/s
     alt_ceil  = 18000,    # m
