@@ -7,6 +7,6 @@ archive
 *pycache*
 5-paper/
 *.stl
-0-results/
+0-results/3-detail-design/subsonic/
+0-results/3-detail-design/supersonic/
 4-detail-design/images*
-*vortex_post.py

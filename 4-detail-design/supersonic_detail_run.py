@@ -1120,6 +1120,7 @@ def parse_args(argv):
     ap.add_argument("--alpha", type=float, help=f"angle of attack [deg] (default {ALPHA_DEG:g})")
     ap.add_argument("--beta", type=float, help=f"sideslip [deg] (default {BETA_DEG:g})")
     ap.add_argument("--altitude", type=float, help=f"ISA altitude [m] (default {ALTITUDE_M:g})")
+    ap.add_argument("--cg-x", type=float, help=f"x of the moment reference point / CG [m] (default {CG[0]:g})")
     ap.add_argument("--p-back", help=f"outlet back pressure: 'plug', a value [Pa], 'capture' or '1d' "
                                      f"(default {P_BACK})")
     ap.add_argument("--init-from", help="initial field: 'auto', 'none' or a finished case directory "
@@ -1132,6 +1133,8 @@ def parse_args(argv):
                       ("altitude", "ALTITUDE_M")):
         if getattr(a, opt) is not None:
             g[name] = getattr(a, opt)
+    if a.cg_x is not None:
+        g["CG"] = (a.cg_x, CG[1], CG[2])
     if a.p_back is not None:
         v = a.p_back.lower()
         g["P_BACK"] = v if v in ("capture", "plug") else None if v == "1d" else float(v)
