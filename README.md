@@ -17,8 +17,8 @@
 ## 2. Weight estimation
 
 - MTOW = engine + structure + payload + fuel = **20 kg**.
-- Structure (excluding engine) assumed at 6 kg → 9.63 kg available for payload and fuel.
-- Fuel mass chosen as 5 kg (6.3 L of Jet-A1) → approx. 350 km range and 13 min endurance at Mach 1.5.
+- Structure plus systems assumed at 5 kg (the structural model gives 2.22 kg for the airframe alone) → 10.62 kg available for payload and fuel.
+- Fuel mass chosen as 7 kg (8.75 L of Jet-A1), leaving 3.62 kg for payload → approx. 365 km range and 15 min endurance, including the climb from launch to Mach 1.5 at 15 km (2.17 kg of fuel, 109 s, 17 km).
 
 ![Weight estimate](0-results/0-initial-sizing/weight-estimate-charts.png)
 
