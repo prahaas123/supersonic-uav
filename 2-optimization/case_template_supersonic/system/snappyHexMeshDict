@@ -26,6 +26,12 @@ geometry
     {
         type triSurfaceMesh;
         name uav;
+        regions
+        {
+            uav     { name uav; }
+            exhaust { name exhaust; }
+            base    { name base; }
+        }
     }
 
     shockAndWakeBox
@@ -34,6 +40,9 @@ geometry
         min (-0.5  0.0 -1.2);
         max ( 4.2  1.6  1.2);
     }
+
+    // plume box behind the flat base, written by supersonic_run.py
+    #include "include/exhaustBox"
 }
 
 castellatedMeshControls
@@ -53,20 +62,18 @@ castellatedMeshControls
     );
 
     refinementSurfaces
-{
-    uav
     {
-        level (6 7);
-        regions
+        uav
         {
-            uav
+            level (6 7);
+            regions
             {
-                level (6 7);
-                name uav_wall;
+                uav     { level (6 7); patchInfo { type wall; } }
+                exhaust { level (6 7); patchInfo { type patch; } }
+                base    { level (6 7); patchInfo { type wall; } }
             }
         }
     }
-}
 
     resolveFeatureAngle 30;
 
@@ -76,6 +83,12 @@ castellatedMeshControls
         {
             mode inside;
             levels ((1.0 4));
+        }
+
+        exhaustBox
+        {
+            mode inside;
+            levels ((1.0 6));
         }
     }
 

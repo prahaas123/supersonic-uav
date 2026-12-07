@@ -43,7 +43,13 @@ boundaryField
         type            symmetry;
     }
 
-    uav
+    exhaust
+    {
+        type            fixedValue;
+        value           uniform $UExhaust;
+    }
+
+    "(uav|base)"
     {
         type            noSlip;
     }

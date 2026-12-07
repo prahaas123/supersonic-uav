@@ -42,7 +42,13 @@ boundaryField
         type            symmetry;
     }
 
-    uav
+    exhaust
+    {
+        type            calculated;
+        value           uniform 7.3e-05;
+    }
+
+    "(uav|base)"
     {
         type            nutkWallFunction;
         value           uniform 0;

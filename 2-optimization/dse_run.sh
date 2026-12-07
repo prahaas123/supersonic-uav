@@ -4,12 +4,12 @@
 
 #SBATCH --job-name=dse
 #SBATCH --account=def-jphickey
-#SBATCH --time=06:00:00
+#SBATCH --time=08:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=50
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=150G
-#SBATCH --array=0-511%10
+#SBATCH --array=0-546%20
 #SBATCH --output=dse/logs/design_%a.log
 #SBATCH --open-mode=append
 

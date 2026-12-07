@@ -42,7 +42,7 @@ functions
         writeControl    timeStep;
         writeInterval   1;
         log             true;
-        patches         (uav);
+        patches         (uav base);
 
         // Freestream reference values
         rho             rhoInf;
@@ -69,11 +69,42 @@ functions
         writeInterval   1;
         log             true;
 
-        patches         (uav);
+        patches         (uav base);
         rho             rhoInf;
         rhoInf          0.1948;
         pRef            12112;
         CofR            (0.5 0.0 0.0);
+    }
+
+    // exhaust thrust check: pressure force on the exhaust patch and its momentum flux
+    forces_exhaust
+    {
+        type            forces;
+        libs            (forces);
+        writeControl    timeStep;
+        writeInterval   1;
+        log             false;
+
+        patches         (exhaust);
+        rho             rhoInf;
+        rhoInf          0.1948;
+        pRef            12112;
+        CofR            (0.5 0.0 0.0);
+    }
+
+    exhaust_momentum
+    {
+        type            surfaceFieldValue;
+        libs            (fieldFunctionObjects);
+        writeControl    timeStep;
+        writeInterval   1;
+        log             false;
+        writeFields     false;
+        regionType      patch;
+        name            exhaust;
+        operation       weightedSum;
+        weightField     phi;
+        fields          (U);
     }
 
     yPlus
@@ -82,7 +113,16 @@ functions
         libs            (fieldFunctionObjects);
         executeControl  writeTime;
         writeControl    writeTime;
-        patches         (uav);
+        patches         (uav base);
+    }
+
+    gradRho
+    {
+        type            grad;
+        libs            (fieldFunctionObjects);
+        field           rho;
+        executeControl  writeTime;
+        writeControl    writeTime;
     }
 
     MachNo
@@ -109,7 +149,7 @@ functions
     {
         type            wallShearStress;
         libs            (fieldFunctionObjects);
-        patches         (uav); 
+        patches         (uav base); 
         writeToFile     true;
         executeControl  writeTime;
         writeControl    writeTime;
