@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # One optimization round: collect -> surrogate.py -> optimize.py -> dse.py add -> sbatch the new designs
-#   sbatch surrogate_round.sh
+#   sbatch surrogate_round.sh                       (5 rounds, each queued after the previous dse array)
+#   sbatch --export=ALL,ROUNDS_LEFT=3 surrogate_round.sh   (3 rounds)
 #   sbatch --dependency=afterany:<dse array job id> surrogate_round.sh
 
 #SBATCH --job-name=dse_round
@@ -18,6 +19,8 @@ if squeue -u "$USER" --name=dse -h | grep -q .; then
     echo "dse array still in the queue, no round started"
     exit 1
 fi
+
+ROUNDS_LEFT=${ROUNDS_LEFT:-5}
 
 module load StdEnv/2023
 module load python/3.11.5
@@ -54,4 +57,10 @@ module load StdEnv/2023
 JOB=$(sbatch --parsable --array="$IDS" dse_run.sh)
 
 echo "Submitted designs $IDS as job $JOB" | tee -a "$ROUND/optimize.txt"
-echo "Next round: sbatch --dependency=afterany:$JOB surrogate_round.sh"
+
+if [ "$ROUNDS_LEFT" -gt 1 ]; then
+    NEXT=$(sbatch --parsable --dependency=afterany:$JOB --export=ALL,ROUNDS_LEFT=$((ROUNDS_LEFT - 1)) "$SLURM_SUBMIT_DIR/surrogate_round.sh")
+    echo "Queued next round as job $NEXT ($((ROUNDS_LEFT - 1)) after this one)" | tee -a "$ROUND/optimize.txt"
+else
+    echo "Final round done"
+fi
