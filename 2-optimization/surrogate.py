@@ -17,7 +17,7 @@ from sklearn.preprocessing import PolynomialFeatures
 from dse import SEED, VARIABLES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RESULTS_CSV = os.path.join(HERE, "..", "0-results", "dse_results.csv")
+RESULTS_CSV = os.path.join(HERE, "..", "0-results", "1-optimization", "dse-results", "dse_results.csv")
 
 TARGETS = {
     "lift_N":      "Lift [N]",
