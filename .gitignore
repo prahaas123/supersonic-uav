@@ -10,3 +10,4 @@ archive
 0-results/3-detail-design/subsonic/
 0-results/3-detail-design/supersonic/
 4-detail-design/images*
+*.joblib
