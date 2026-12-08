@@ -1,7 +1,7 @@
 # python3 dse.py generate          write dse/designs.csv (Latin hypercube samples)
 # python3 dse.py run <design_id>   mesh, solve and extract metrics for one design (one SLURM array task, see dse_run.sh)
 # python3 dse.py collect           collects all images and writes one results csv file
-# python3 dse.py pending           print the SLURM array spec of pending designs: sbatch --array=$(python3 dse.py pending)%10 dse_run.sh
+# python3 dse.py pending           print the SLURM array spec of pending designs: sbatch --array=$(python3 dse.py pending)%20 dse_run.sh
 # python3 dse.py add <csv>         append designs (e.g. candidates.csv from optimize.py) to dse/designs.csv
 
 import csv
@@ -24,7 +24,7 @@ RESULTS_CSV = os.path.join(RESULTS_DIR, "results.csv")
 BOX_X_MAX = 4.2
 BOX_Y_MAX = 1.6
 
-KEEP = ("images", "metrics.json")
+KEEP = ("images", "plots", "metrics.json", "summary.txt")
 DONE_STATUSES = ("ok", "not_converged")
 
 # Sampled variables: name -> (lower, upper)
@@ -189,18 +189,19 @@ def collect():
                 m = json.load(fh)
         else:
             m = {"status": "not_run", "converged": False}
-        m.pop("case", None)
+        m = {k: v for k, v in m.items() if k != "case" and not isinstance(v, (dict, list))}
         for k in m:
             if k not in metric_keys:
                 metric_keys.append(k)
         rows.append({**d, **m})
 
-        images = os.path.join(case, "images")
-        if os.path.isdir(images):
-            dest = os.path.join(RESULTS_DIR, "images", os.path.basename(case))
-            shutil.rmtree(dest, ignore_errors=True)
-            shutil.copytree(images, dest)
+        if os.path.isdir(os.path.join(case, "images")):
             n_images += 1
+        for sub in ("images", "plots"):
+            if os.path.isdir(os.path.join(case, sub)):
+                dest = os.path.join(RESULTS_DIR, sub, os.path.basename(case))
+                shutil.rmtree(dest, ignore_errors=True)
+                shutil.copytree(os.path.join(case, sub), dest)
 
     with open(RESULTS_CSV, "w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(designs[0]) + metric_keys)

@@ -1,8 +1,3 @@
-#   local:  python surrogate.py, python optimize.py, push 2-optimization/candidates.csv
-#   nibi:   python3 dse.py add candidates.csv
-#           sbatch --array=$(python3 dse.py pending)%10 dse_run.sh
-#           python3 dse.py collect, copy dse_results/results.csv to 0-results/dse_results.csv
-
 import csv
 import os
 
@@ -27,7 +22,7 @@ N_DESIGNS = 5        # designs proposed per round
 MIN_DIST  = 0.15     # minimum spacing between proposed designs, in variables scaled to 0-1
 PENALTY   = 1e4      # [N] added drag per unit of (normalised) constraint violation
 
-MODELS_PATH    = os.path.join(HERE, "..", "0-results", "surrogates.joblib")
+MODELS_PATH    = os.path.join(HERE, "..", "0-results", "1-optimization", "dse-results", "surrogates.joblib")
 CANDIDATES_CSV = os.path.join(HERE, "candidates.csv")
 
 def read_csv(path):

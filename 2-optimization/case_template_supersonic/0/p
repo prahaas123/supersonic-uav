@@ -42,7 +42,13 @@ boundaryField
         type            symmetry;
     }
 
-    uav
+    exhaust
+    {
+        type            fixedValue;
+        value           uniform $pExhaust;
+    }
+
+    "(uav|base)"
     {
         type            zeroGradient;
     }

@@ -42,7 +42,13 @@ boundaryField
         type            symmetry;
     }
 
-    uav
+    exhaust
+    {
+        type            fixedValue;
+        value           uniform $kExhaust;
+    }
+
+    "(uav|base)"
     {
         type            kqRWallFunction;
         value           uniform $kinf;

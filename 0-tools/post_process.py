@@ -1,514 +1,333 @@
-import glob
+"""LIBGL_ALWAYS_SOFTWARE=1 pvbatch --force-offscreen-rendering post_process.py <case.foam> <images_dir>"""
+
+import json
 import os
 import sys
-import numpy as np
 
-from paraview.simple import * # type: ignore
-paraview.simple._DisableFirstRenderCameraReset()
+from paraview import servermanager
+from paraview.simple import (OpenFOAMReader, Calculator, Slice, Clip, Reflect, Threshold, IntegrateVariables,
+                             Text, CreateView, Show, ColorBy, GetColorTransferFunction, GetScalarBar, Render,
+                             SaveScreenshot, Delete)
 
-# Run this script with: export PYTHONPATH="/usr/lib/python3/dist-packages:$PYTHONPATH"
-# Then execute: LIBGL_ALWAYS_SOFTWARE=1 pvbatch --force-offscreen-rendering post_process.py run_alpha_0.foam images
+IMAGE_SIZE = [1920, 1080]
+COLORMAP = "Turbo"                   # ParaView preset for the scalar scenes
+GREY = [0.55, 0.57, 0.60]            # vehicle surface for context
+MESH_COLOUR = [0.93, 0.93, 0.90]
+Y_SLICE = 1e-4                       # centreline cut just off the y = 0 symmetry plane
+LOW_P_LIMIT = 2000.0                 # [Pa] cells below this are reported
+WALLS = ["uav", "base"]
+UPZ = [0, 0, 1]
 
-FOCAL_POINT = [1.4, 0.0, 0.0]
-VIEW_SIZE_HIRES = [3840, 2160]
-VIEW_SIZE_STANDARD = [3840, 2160]
+foam, images = sys.argv[1], sys.argv[2]
+case = os.path.dirname(os.path.abspath(foam))
+os.makedirs(images, exist_ok=True)
+with open(os.path.join(case, "metrics.json")) as fh:
+    M = json.load(fh)
+F = M["flow"]
+G, R = F["gamma"], F["R"]
+HALF = F["half_model"]
 
-# Wide views, used for the Mach isosurfaces which reach well beyond the aircraft
-VIEWS_3D = {
-    "diagonal": {"position": [-5.13, -4.81, 3.09], "view_up": [0.24, 0.27, 0.93]},
-    "bottom":    {"position": [1.4, 0.0, -8.56],  "view_up": [0, 1, 0]},
-    "top":      {"position": [1.4, 0.0, 10.36],   "view_up": [0, 1, 0]}
-}
+# cameras from the size of the design: focal point, camera position, view up, parallel scale (half height, m)
+X0, X1 = F["x_nose"], F["fuselage_end_x"]
+XT = max(X1, F["tip_te_x"])
+B = F["semi_span"]
+XC, LV = 0.5 * (X0 + XT), XT - X0
+ZW = F["wing_z"]
+SIDE = ([XC, 0, 0.1], [XC, -8, 0.1], UPZ, 0.8 * LV)
+SIDE_FAR = ([XC + 0.6, 0, 0], [XC + 0.6, -12, 0], UPZ, 1.8 * LV)
+TOP = ([XC, 0, 0], [XC, 0, 8], [-1, 0, 0], max(0.85 * LV, 0.7 * B))
+TAIL = ([X1 + 0.25, 0, 0], [X1 + 0.25, -8, 0], UPZ, 0.30)
+NOSE = ([X0 + 0.1, 0, 0], [X0 + 0.1, -8, 0], UPZ, 0.14)
+ISO_SCALE = 0.45 * max(LV, 1.6 * B)
+ISO_TOP = ([XC, 0, 0.05], [XC - 3.2, -3.4, 2.6], UPZ, ISO_SCALE)
+ISO_BOTTOM = ([XC, 0, 0.05], [XC - 3.2, -3.4, -2.6], UPZ, ISO_SCALE)
+ISO_AFT = ([XC + 0.3, 0, 0.05], [XC + 3.4, -3.2, 2.4], UPZ, ISO_SCALE)
+ISO_STN = ([XC + 0.3, 0, 0.08], [XC - 1.6, -4.6, 1.5], UPZ, 0.85 * ISO_SCALE)
+STATIONS = [X0 + f * (X1 - X0) for f in (0.35, 0.6, 0.85)] + [X1 + 0.3]
+NEAR_BOX = {"y": (-B - 0.1, B + 0.1), "z": (-0.3, 0.4)}   # station cuts trimmed to the near field
 
-# Close views of the aircraft itself (fuselage x -0.25 to 2.05, semi-span 0.8)
-FOCAL_POINT_CLOSE = [0.95, 0.0, 0.0]
-VIEWS_CLOSE = {
-    "diagonal": {"position": [-1.45, -2.25, 1.45], "view_up": [0.24, 0.27, 0.93]},
-    "bottom":   {"position": [0.95, 0.0, -4.0],    "view_up": [0, 1, 0]},
-    "top":      {"position": [0.95, 0.0, 4.0],     "view_up": [0, 1, 0]}
-}
+def reader(regions):
+    r = OpenFOAMReader(FileName=foam)
+    r.MeshRegions = regions
+    r.UpdatePipelineInformation()
+    return r
 
-# Wide side view for the mesh image, shows the refinement regions around the aircraft
-VIEW_MESH = {
-    "position": [2.5, -12.0, 0.0],
-    "focal_point": [2.5, 0.0, 0.0],
-    "view_up": [0, 0, 1],
-}
+def latest(r):
+    times = r.TimestepValues
+    return times[-1] if hasattr(times, "__len__") and len(times) else (times or 0.0)
 
-VIEW_2D_SLICE = {
-    "position": [1.0, -5.0, 0.0],
-    "focal_point": [1.0, 0.0, 0.0],
-    "view_up": [0, 0, 1],
-    "slice-origin": [0.0, 0.01, 0.0],
-    "slice-normal": [0, 1, 0]
-}
+def derived(src):
+    src.UpdatePipeline(T_LATEST)
+    names = set(src.PointData.keys())
+    defs = [("Mach", f"mag(U)/sqrt({G}*{R}*T)"),
+            ("VelocityRatio", f"mag(U)/{F['V_inf']}"),
+            ("Cp", f"(p-{F['p_inf']})/{F['q_inf']}"),
+            ("PressureRatio", f"p/{F['p_inf']}"),
+            ("p0", f"p*(1+{0.5 * (G - 1)}*Mach^2)^{G / (G - 1)}"),
+            ("PressureRecovery", f"p0/{F['p0_inf']}")]
+    if "rho" in names and "nut" in names:
+        defs.append(("TurbulentViscosityRatio",
+                     f"nut*rho*(T+{F['sutherland_Ts']})/({F['sutherland_As']}*T^1.5)"))
+    if "grad(rho)" in names:
+        defs.append(("Schlieren", 'mag("grad(rho)")+1e-12'))   # > 0 everywhere for the log colour scale
+    if "wallShearStress" in names:
+        defs.append(("Cf", f"mag(wallShearStress)/{F['q_inf']}"))
+    for name, fn in defs:
+        src = Calculator(Input=src)
+        src.AttributeType = "Point Data"
+        src.ResultArrayName = name
+        src.Function = fn
+    src.UpdatePipeline(T_LATEST)
+    return src
 
-# Colour bar filling the right-hand side of the image
-SCALAR_BAR = {"position": [0.90, 0.05], "length": 0.90, "thickness": 64,
-              "title_size": 56, "label_size": 44, "n_labels": 6}
+def mirror(src):
+    if not HALF:
+        return src
+    r = Reflect(Input=src)
+    r.Plane = "Y"
+    r.Center = 0.0
+    r.CopyInput = 1
+    r.UpdatePipeline(T_LATEST)
+    return r
 
-# Freestream for Cp: fixed Mach 1.5 at 15,000 m ISA
-MACH_INF = 1.5
-P_INF = 12111.8                              # [Pa] ISA static pressure at 15 km
-Q_INF = 0.5 * 1.4 * P_INF * MACH_INF**2      # [Pa] dynamic pressure, 0.5*gamma*p*M^2
-CP_RANGE = [-0.4, 1.0]
+def plane(src, origin, normal, triangulate=True):
+    s = Slice(Input=src)
+    s.SliceType = "Plane"
+    s.SliceType.Origin = origin
+    s.SliceType.Normal = normal
+    try:
+        s.Triangulatetheslice = 1 if triangulate else 0
+    except AttributeError:
+        pass
+    s.UpdatePipeline(T_LATEST)
+    return s
 
-# Cross-flow Mach slices (x-normal)
-MACH_STATIONS = {
-    "forebody": 0.4,   # inboard wing, ahead of the break (break LE at x = 0.82)
-    "kink":     1.0,   # just behind the leading-edge break
-    "midwing":  1.45,  # outer wing, between tip LE (1.38) and tip TE (1.54)
-    "wake":     2.5,   # 0.45 m behind the tail (x = 2.05)
-}
-MACH_SLICE_SCALE = 0.75    # parallel-projection half height [m]
-MACH_RANGE = [1.25, 1.75]
+def near_field(src, x):
+    c = Clip(Input=src)
+    c.ClipType = "Box"
+    c.ClipType.Position = [x - 0.05, NEAR_BOX["y"][0], NEAR_BOX["z"][0]]
+    c.ClipType.Length = [0.1, NEAR_BOX["y"][1] - NEAR_BOX["y"][0], NEAR_BOX["z"][1] - NEAR_BOX["z"][0]]
+    c.Invert = 1                     # keep the inside of the box
+    c.UpdatePipeline(T_LATEST)
+    return c
 
-# Isosurface values
-MACH_ISO = [1.45, 1.55]   # shock compression / expansion surfaces
-MACH_BOX = {"position": [-0.5, -3.0, -2.0], "length": [7.5, 6.0, 4.0]}
-VORT_ISO = [100.0, 1000.0, 10000.0]   # Vorticity magnitude isovalues [1/s], nested shells
-# Box around the UAV for the vorticity gradient
-VORT_BOX = {"position": [-0.5, 0.0, -0.5], "length": [3.5, 1.2, 1.0]}
+def view(cam):
+    rv = CreateView("RenderView")
+    rv.ViewSize = IMAGE_SIZE
+    rv.ViewTime = T_LATEST
+    rv.OrientationAxesVisibility = 0
+    try:
+        rv.UseColorPaletteForBackground = 0
+    except AttributeError:
+        pass
+    rv.Background = [1, 1, 1]
+    rv.CameraFocalPoint, rv.CameraPosition, rv.CameraViewUp = cam[0], cam[1], cam[2]
+    rv.CameraParallelProjection = 1
+    rv.CameraParallelScale = cam[3]
+    return rv
 
-if len(sys.argv) < 3:
-    print("Usage: pvbatch script_name.py <path_to_your_openfoam_file> <folder_to_save_images>")
-    sys.exit(1)
+def solid(d, colour, edges=False):
+    ColorBy(d, None)
+    d.AmbientColor = colour
+    d.DiffuseColor = colour
+    if edges:
+        d.Representation = "Surface With Edges"
+        d.EdgeColor = [0.1, 0.1, 0.12]
 
-input_filepath = sys.argv[1]
-job_directory = sys.argv[2]
-base_case_dir = os.path.dirname(input_filepath)
+def invert(lut):
+    try:
+        lut.InvertTransferFunction()
+    except AttributeError:
+        p = list(lut.RGBPoints)
+        cols = [p[i + 1:i + 4] for i in range(0, len(p), 4)][::-1]
+        lut.RGBPoints = [v for x, c in zip(p[0::4], cols) for v in [x] + c]
 
-def get_latest_time(reader):
-    reader.UpdatePipelineInformation()
-    times = reader.TimestepValues
-    return times[-1] if len(times) > 0 else 0.0
-
-def reflect(source, time):
-    source.UpdatePipeline(time)
-    if source.GetDataInformation().GetBounds()[2] < -1e-6:
-        return source
-    reflected = Reflect(Input=source)
-    reflected.Plane = "Y"
-    reflected.Center = 0.0
-    reflected.CopyInput = 1
-    reflected.UpdatePipeline(time)
-    return reflected
-
-def show_scalar_bar(display, renderView, array_name, title=None):
-    # Call after the LUT has been rescaled, the labels are spread over its final range
-    display.SetScalarBarVisibility(renderView, True)
-    lut = GetColorTransferFunction(array_name)
-    bar = GetScalarBar(lut, renderView)
+def colour(d, rv, array, lo, hi, cmap=None, title=None, log=False, inverted=False):
+    ColorBy(d, ("POINTS", array))
+    lut = GetColorTransferFunction(array)
+    lut.ApplyPreset(cmap or COLORMAP, True)
+    if inverted:
+        invert(lut)
+    lut.AutomaticRescaleRangeMode = "Never"
+    lut.RescaleTransferFunction(lo, hi)
+    if log:                                      # lo must be > 0
+        lut.MapControlPointsToLogSpace()
+        lut.UseLogScale = 1
+    lut.NumberOfTableValues = 64
+    lut.Discretize = 1
+    d.SetScalarBarVisibility(rv, True)
+    bar = GetScalarBar(lut, rv)
+    bar.Title = title or array
+    bar.ComponentTitle = ""
     bar.WindowLocation = "Any Location"
     bar.Orientation = "Vertical"
-    bar.Position = SCALAR_BAR["position"]
-    bar.ScalarBarLength = SCALAR_BAR["length"]
-    bar.ScalarBarThickness = SCALAR_BAR["thickness"]
-    bar.TitleFontSize = SCALAR_BAR["title_size"]
-    bar.LabelFontSize = SCALAR_BAR["label_size"]
-    bar.TitleBold = 1
-    # A fixed number of evenly spaced labels, the automatic ones crowd a full-height bar
-    lo, hi = lut.RGBPoints[0], lut.RGBPoints[-4]
-    n = SCALAR_BAR["n_labels"]
-    bar.UseCustomLabels = 1
-    bar.CustomLabels = [lo + (hi - lo) * i / (n - 1) for i in range(1, n - 1)]
-    bar.AutomaticLabelFormat = 1
-    bar.RangeLabelFormat = "%-#.3g"
-    if title:
-        bar.Title = title
-        bar.ComponentTitle = ""
-    return bar
+    bar.Position = [0.92, 0.1]
+    bar.ScalarBarLength = 0.8
+    bar.TitleColor = [0, 0, 0]
+    bar.LabelColor = [0, 0, 0]
+    bar.TitleFontSize = 20
+    bar.LabelFontSize = 18
+    bar.RangeLabelFormat = "%-#.4g"
 
-def save_all_views(renderView, prefix, views=VIEWS_CLOSE, focal_point=FOCAL_POINT_CLOSE):
-    for view_name, cam in views.items():
-        renderView.CameraPosition = cam["position"]
-        renderView.CameraFocalPoint = focal_point
-        renderView.CameraViewUp = cam["view_up"]
-        Render()
-        SaveScreenshot(f"{job_directory}/{prefix}-{view_name}.png", renderView, ImageResolution=renderView.ViewSize)
+def save(rv, name):
+    t = Show(Text(Text=name), rv)
+    t.WindowLocation = "Upper Left Corner"
+    t.FontSize = 22
+    t.Color = [0, 0, 0]
+    Render(rv)
+    fname = "scene_" + "".join(c if c.isalnum() or c in "+-" else "_" for c in name.replace(" - ", " ")) + ".png"
+    SaveScreenshot(os.path.join(images, fname), rv, ImageResolution=IMAGE_SIZE)
+    Delete(rv)
+    print("  wrote", fname, flush=True)
 
-def geometry():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_HIRES
-    renderView.ViewTime = latest_time
-    reader.MeshRegions = ["patch/uav"]
-    reader.UpdatePipeline(latest_time)
-    display = Show(reflect(reader, latest_time), renderView)
-    ColorBy(display, ("CELLS", ""))
-    save_all_views(renderView, "geometry")
-    ResetSession()
-    
-def mesh():
-    reader1 = OpenDataFile(input_filepath)
-    reader2 = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader1)
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_STANDARD
-    renderView.ViewTime = latest_time
-    renderView.CameraPosition = VIEW_MESH["position"]
-    renderView.CameraFocalPoint = VIEW_MESH["focal_point"]
-    renderView.CameraViewUp = VIEW_MESH["view_up"]
-    renderView.OrientationAxesVisibility = 0
-    slice = Slice(Input=reflect(reader1, latest_time))
-    slice.SliceType = "Plane"
-    slice.SliceType.Origin = [0.4, 0.15, 0.0]   # through wing segment 1
-    slice.SliceType.Normal = [0, 1, 0]
-    slice.UpdatePipeline(latest_time)
-    display1 = Show(slice, renderView)
-    display1.Representation = "Surface With Edges"
-    ColorBy(display1, ("CELLS", ""))
-    reader2.MeshRegions = ["patch/uav"]
-    reader2.UpdatePipeline(latest_time)
-    display2 = Show(reflect(reader2, latest_time), renderView)
-    display2.Representation = "Surface With Edges"
-    ColorBy(display2, ("CELLS", ""))
-    Render()
-    SaveScreenshot(f"{job_directory}/mesh.png", renderView, ImageResolution=renderView.ViewSize)
-    ResetSession()
-    
-def cp_countour():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    reader.MeshRegions = ["patch/uav"]
-    reader.UpdatePipeline(latest_time)
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_STANDARD
-    renderView.ViewTime = latest_time
-    pLUT = GetColorTransferFunction("p")
-    HideScalarBarIfNotNeeded(pLUT, renderView)
-    calculator1 = Calculator(registrationName="Calculator1", Input=reflect(reader, latest_time))
-    calculator1.ResultArrayName = "Cp"
-    calculator1.Function = f"(p - {P_INF})/{Q_INF}"
-    calculator1.AttributeType = "Cell Data"
-    calculator1.UpdatePipeline(latest_time)
-    cpLUT = GetColorTransferFunction("Cp")
-    cpPWF = GetOpacityTransferFunction("Cp")
-    display1 = Show(calculator1, renderView)
-    # Show() auto-colours by p, so switch to Cp before rescaling and adding the bar
-    ColorBy(display1, ("CELLS", "Cp"))
-    HideScalarBarIfNotNeeded(pLUT, renderView)
-    cpLUT.RescaleTransferFunction(*CP_RANGE)
-    show_scalar_bar(display1, renderView, "Cp")
-    save_all_views(renderView, "cp-contour")
-    ResetSession()
-    
-def pressure_slice():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_STANDARD
-    renderView.ViewTime = latest_time
-    renderView.CameraPosition = VIEW_2D_SLICE["position"]
-    renderView.CameraFocalPoint = VIEW_2D_SLICE["focal_point"]
-    renderView.CameraViewUp = VIEW_2D_SLICE["view_up"]
-    slice = Slice(Input=reflect(reader, latest_time))
-    slice.SliceType = "Plane"
-    slice.SliceType.Origin = VIEW_2D_SLICE["slice-origin"]
-    slice.SliceType.Normal = VIEW_2D_SLICE["slice-normal"]
-    slice.UpdatePipeline(latest_time)
-    pLUT = GetColorTransferFunction("p")
-    HideScalarBarIfNotNeeded(pLUT, renderView)
-    display1 = Show(slice, renderView)
-    ColorBy(display1, ("CELLS", "p", "Magnitude"))
-    display1.RescaleTransferFunctionToDataRange(True, False)
-    show_scalar_bar(display1, renderView, "p", "p [Pa]")
-    Render()
-    SaveScreenshot(f"{job_directory}/slice-pressure.png", renderView, ImageResolution=renderView.ViewSize)
-    ResetSession()
+def mesh_scene(name, parts, cam):
+    rv = view(cam)
+    if parts:
+        for p in parts:
+            solid(Show(p, rv), MESH_COLOUR, edges=True)
+    else:
+        for v in VEHICLE:
+            solid(Show(v, rv), GREY, edges=True)
+    save(rv, name)
 
-def mach_slices():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    reflected = reflect(reader, latest_time)
-    for name, x in MACH_STATIONS.items():
-        renderView = CreateView("RenderView")
-        renderView.ViewSize = VIEW_SIZE_STANDARD
-        renderView.ViewTime = latest_time
-        # Look upstream from behind the station
-        renderView.CameraPosition = [x + 10.0, 0.0, 0.0]
-        renderView.CameraFocalPoint = [x, 0.0, 0.0]
-        renderView.CameraViewUp = [0, 0, 1]
-        renderView.CameraParallelProjection = 1
-        renderView.CameraParallelScale = MACH_SLICE_SCALE
-        slice = Slice(Input=reflected)
-        slice.SliceType = "Plane"
-        slice.SliceType.Origin = [x, 0.0, 0.0]
-        slice.SliceType.Normal = [1, 0, 0]
-        slice.UpdatePipeline(latest_time)
-        display1 = Show(slice, renderView)
-        ColorBy(display1, ("CELLS", "Ma"))
-        maLUT = GetColorTransferFunction("Ma")
-        maLUT.RescaleTransferFunction(*MACH_RANGE)
-        show_scalar_bar(display1, renderView, "Ma", "Mach")
-        Render()
-        SaveScreenshot(f"{job_directory}/slice-mach-{name}.png", renderView, ImageResolution=renderView.ViewSize)
-        Delete(slice)
-        Delete(renderView)
-    ResetSession()
-
-def show_body(time, renderView):
-    body = OpenDataFile(input_filepath)
-    body.MeshRegions = ["patch/uav"]
-    body.UpdatePipeline(time)
-    display = Show(reflect(body, time), renderView)
-    ColorBy(display, None)
-    return display
-
-def mach_isosurface():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    reader.CellArrays = ["Ma"]
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_STANDARD
-    renderView.ViewTime = latest_time
-    box = Clip(Input=reader)
-    box.ClipType = "Box"
-    box.ClipType.Position = MACH_BOX["position"]
-    box.ClipType.Length = MACH_BOX["length"]
-    box.Crinkleclip = 1
-    contour = Contour(Input=box)
-    contour.ContourBy = ["POINTS", "Ma"]
-    contour.Isosurfaces = MACH_ISO
-    contour.ComputeScalars = 1
-    contour.UpdatePipeline(latest_time)
-    show_body(latest_time, renderView)
-    display1 = Show(reflect(contour, latest_time), renderView)
-    ColorBy(display1, ("POINTS", "Ma"))
-    maLUT = GetColorTransferFunction("Ma")
-    maLUT.RescaleTransferFunction(*MACH_ISO)
-    show_scalar_bar(display1, renderView, "Ma", "Mach")
-    display1.Opacity = 0.4
-    save_all_views(renderView, "iso-mach", VIEWS_3D, FOCAL_POINT)
-    ResetSession()
-
-def vorticity_isosurface():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    reader.CellArrays = ["U"]
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_STANDARD
-    renderView.ViewTime = latest_time
-    box = Clip(Input=reader)
-    box.ClipType = "Box"
-    box.ClipType.Position = VORT_BOX["position"]
-    box.ClipType.Length = VORT_BOX["length"]
-    box.Crinkleclip = 1
-    # Cell-based gradient, the point-based one fails on degenerate snappy cells (NaN / 1e9 spikes)
-    gradient = Gradient(Input=box)
-    gradient.ScalarArray = ["CELLS", "U"]
-    gradient.ComputeGradient = 0
-    gradient.ComputeVorticity = 1
-    gradient.VorticityArrayName = "Vorticity"
-    vort_mag = Calculator(Input=gradient)
-    vort_mag.AttributeType = "Cell Data"
-    vort_mag.ResultArrayName = "VorticityMag"
-    vort_mag.Function = "mag(Vorticity)"
-    points = CellDatatoPointData(Input=vort_mag)
-    contour = Contour(Input=points)
-    contour.ContourBy = ["POINTS", "VorticityMag"]
-    contour.Isosurfaces = VORT_ISO
-    contour.ComputeScalars = 1
-    contour.UpdatePipeline(latest_time)
-    show_body(latest_time, renderView)
-    display1 = Show(reflect(contour, latest_time), renderView)
-    ColorBy(display1, ("POINTS", "VorticityMag"))
-    vortLUT = GetColorTransferFunction("VorticityMag")
-    vortLUT.RescaleTransferFunction(VORT_ISO[0], VORT_ISO[-1])
-    # Spread the colour points evenly in log space, otherwise the low decades all map to one colour
-    vortLUT.MapControlPointsToLogSpace()
-    vortLUT.UseLogScale = 1
-    bar = show_scalar_bar(display1, renderView, "VorticityMag", "Vorticity magnitude [1/s]")
-    # Log-spaced labels, the default linear ones bunch at the top of a log bar
-    bar.CustomLabels = [300.0, 1000.0, 3000.0]
-    display1.Opacity = 0.4
-    save_all_views(renderView, "iso-vorticity")
-    ResetSession()
-
-def wall_shear():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_STANDARD
-    renderView.ViewTime = latest_time
-    reader.MeshRegions = ["patch/uav"]
-    reader.UpdatePipeline(latest_time)
-    wallShearStressLUT = GetColorTransferFunction("wallShearStress")
-    HideScalarBarIfNotNeeded(wallShearStressLUT, renderView)
-    display1 = Show(reflect(reader, latest_time), renderView)
-    UpdateScalarBarsComponentTitle(wallShearStressLUT, display1)
-    ColorBy(display1, ("CELLS", "wallShearStress", "X"))
-    display1.RescaleTransferFunctionToDataRange(True, False)
-    show_scalar_bar(display1, renderView, "wallShearStress", "Wall shear stress X")
-    save_all_views(renderView, "wall-shear")
-    ResetSession()
-
-def yplus():
-    reader = OpenDataFile(input_filepath)
-    latest_time = get_latest_time(reader)
-    renderView = CreateView("RenderView")
-    renderView.ViewSize = VIEW_SIZE_STANDARD
-    renderView.ViewTime = latest_time
-    reader.MeshRegions = ["patch/uav"]
-    reader.UpdatePipeline(latest_time)
-    display1 = Show(reflect(reader, latest_time), renderView)
-    ColorBy(display1, ("CELLS", "yPlus"))
-    yPlusLUT = GetColorTransferFunction("yPlus")
-    yPlusLUT.RescaleTransferFunction(30.0, 300.0)
-    show_scalar_bar(display1, renderView, "yPlus", "y+")
-    save_all_views(renderView, "yplus")
-    ResetSession()
-    
-def print_and_plot_stats():
-    import csv
-    import json
-
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from metrics import (extract_metrics, format_summary, window_stats,
-                         _read_dat, SYMMETRY_FACTOR, TAIL_FRACTION)
-
-    m = extract_metrics(base_case_dir)
-
-    # Keep extra values written by supersonic_run.py (reference values, timings)
-    metrics_path = os.path.join(base_case_dir, "metrics.json")
-    try:
-        with open(metrics_path) as fh:
-            prev = json.load(fh)
-        m = {**prev, **m}
-    except (OSError, ValueError):
-        pass
-
-    print(format_summary(m))
-
-    with open(metrics_path, "w") as fh:
-        json.dump(m, fh, indent=2)
-
-    try:
-        import matplotlib.pyplot as plt
-
-        panels = []
-        tc, C = _read_dat(base_case_dir, "forceCoeffs", "coefficient.dat", 8)
-        if tc is not None:
-            panels += [("Cl", tc, C[:, 3] * SYMMETRY_FACTOR, m.get("Cl"),
-                        "Lift Coefficient (Cl)", "#1f77b4", "convergence_Cl.png"),
-                       ("Cd", tc, C[:, 0] * SYMMETRY_FACTOR, m.get("Cd"),
-                        "Drag Coefficient (Cd)", "#d62728", "convergence_Cd.png")]
-
-        tf, F = _read_dat(base_case_dir, "forces", "force.dat", 4)
-        if tf is not None:
-            panels += [("Fz", tf, F[:, 2] * SYMMETRY_FACTOR, m.get("lift_N"),
-                        "Lift Force (N)", "#1f77b4", "convergence_lift.png"),
-                       ("Fx", tf, F[:, 0] * SYMMETRY_FACTOR, m.get("drag_N"),
-                        "Drag Force (N)", "#d62728", "convergence_drag.png")]
-
-        for _, t, y, mean, ylabel, colour, fname in panels:
-            t_cut = t[0] + (1.0 - TAIL_FRACTION) * (t[-1] - t[0])
-            plt.figure(figsize=(8, 5))
-            plt.plot(t, y, color=colour, linewidth=1.2)
-            plt.axvspan(t_cut, t[-1], color="0.6", alpha=0.25,
-                        label=f"averaging window (last {100*TAIL_FRACTION:.0f}%)")
-            if mean is not None:
-                plt.axhline(mean, color="k", linestyle="--", linewidth=1.2,
-                            label=f"mean = {mean:.5g}")
-            plt.xlabel("Time (s)")
-            plt.ylabel(ylabel)
-            plt.title(f"{ylabel} Convergence")
-            plt.grid(True, linestyle="--", alpha=0.7)
-            # Clip the y-range to the settled part; the startup spike is 4x the converged value and would flatten everything else.
-            tail = y[t >= t_cut]
-            if len(tail) > 1:
-                pad = max(6.0 * (tail.max() - tail.min()), 0.02 * abs(tail.mean()))
-                plt.ylim(tail.min() - pad, tail.max() + pad)
-            plt.legend(fontsize=8)
-            plt.savefig(f"{job_directory}/{fname}", dpi=200, bbox_inches="tight")
-            plt.close()
-    except Exception as e:
-        print(f"Warning: Could not plot convergence histories. Error: {e}")
-
-def plot_residuals():
-    try:
-        import matplotlib.pyplot as plt
-        def _start_time(path):
-            try:
-                return float(os.path.basename(os.path.dirname(path)))
-            except ValueError:
-                return 0.0
- 
-        solver_files = sorted(
-            # Any function object name (solverInfo, residuals, ...) writing solverInfo.dat
-            glob.glob(f"{base_case_dir}/postProcessing/*/*/solverInfo.dat"),
-            key=_start_time
-        )
-        if not solver_files:
-            print("Warning: No solverInfo.dat files found.")
+def scalar_scene(name, array, lo, hi, parts, cam, cmap=None, vehicle=False, title=None, log=False, inverted=False):
+    rv = view(cam)
+    for p in parts:
+        if array not in p.PointData.keys():
+            print(f"  skipped {name}: no {array}")
+            Delete(rv)
             return
- 
-        residuals = {}  # field_name -> ([times], [initial_residuals])
-        for solver_file in solver_files:
-            with open(solver_file, 'r') as f:
-                lines = f.readlines()
- 
-            header_line = next((l for l in lines if l.startswith('# Time')), None)
-            if header_line is None:
-                continue
-            columns = header_line.lstrip('#').split()
-            # Map field name -> column index of its "_initial" residual
-            field_cols = {
-                name[:-len('_initial')]: idx
-                for idx, name in enumerate(columns)
-                if name.endswith('_initial')
-            }
- 
-            for line in lines:
-                if line.startswith('#'):
-                    continue
-                parts = line.split()
-                if len(parts) != len(columns):
-                    continue
-                time = float(parts[0])
-                for field, idx in field_cols.items():
-                    t_list, v_list = residuals.setdefault(field, ([], []))
-                    # Skip overlapping time entries from restarts
-                    if t_list and time <= t_list[-1]:
-                        continue
-                    t_list.append(time)
-                    v_list.append(float(parts[idx]))
- 
-        if not residuals:
-            print("Warning: No residual fields found in solverInfo.dat.")
-            return
- 
-        plt.figure(figsize=(9, 6))
-        for field, (times, values) in sorted(residuals.items()):
-            plt.semilogy(times, values, label=field, linewidth=1.0)
- 
-        plt.xlabel("Time (s)")
-        plt.ylabel("Initial Residual")
-        plt.title("Residual Convergence")
-        plt.grid(True, which="both", linestyle="--", alpha=0.5)
-        plt.legend()
-        plt.savefig(f"{job_directory}/residuals.png", dpi=300, bbox_inches="tight")
-        plt.close()
-        print(f"Saved residuals plot to {job_directory}/residuals.png")
- 
+        colour(Show(p, rv), rv, array, lo, hi, cmap, title, log, inverted)
+    if vehicle:
+        for v in VEHICLE:
+            solid(Show(v, rv), GREY)
+    save(rv, name)
+
+def lic_scene(name, cam):
+    # Wall shear stress line integral convolution: surface streamlines, separation and attachment lines
+    rv = view(cam)
+    d = Show(SURF, rv)
+    try:
+        d.Representation = "Surface LIC"
+        d.SelectInputVectors = ["POINTS", "wallShearStress"]
+        colour(d, rv, "Cf", 0.0, 0.006, title="Cf")
+        d.EnhanceContrast = "Color Only"
+    except Exception as e:                       # no Surface LIC in this ParaView build
+        print(f"  {name}: Surface LIC unavailable ({e}), showing Cf only")
+        colour(d, rv, "Cf", 0.0, 0.006, title="Cf")
+    save(rv, name)
+
+def integrate(src):
+    i = IntegrateVariables(Input=src)
+    i.DivideCellDataByVolume = 0
+    i.UpdatePipeline(T_LATEST)
+    cd = servermanager.Fetch(i).GetCellData()
+    out = {cd.GetArrayName(k): cd.GetArray(k).GetValue(0) for k in range(cd.GetNumberOfArrays())}
+    Delete(i)
+    return out
+
+def checks():
+    post = {"time": T_LATEST, "yplus": {}, "field_range": {}}
+    for patch in WALLS:
+        r = reader([f"patch/{patch}"])
+        r.UpdatePipeline(T_LATEST)
+        if "yPlus" not in r.CellData.keys():
+            continue
+        I = integrate(r)
+        post["yplus"][patch] = {"avg": I["yPlus"] / I["Area"], "max": r.CellData["yPlus"].GetRange()[1],
+                                "area_m2": I["Area"]}
+    for name in ("p", "T", "Mach", "TurbulentViscosityRatio", "rho", "PressureRecovery"):
+        if name in VOL.PointData.keys():
+            post["field_range"][name] = list(VOL.PointData[name].GetRange())
+    try:
+        th = Threshold(Input=VOL_RAW)
+        th.Scalars = ["CELLS", "p"]
+        try:
+            th.LowerThreshold, th.UpperThreshold = 0.0, LOW_P_LIMIT
+            th.ThresholdMethod = "Between"
+        except AttributeError:
+            th.ThresholdRange = [0.0, LOW_P_LIMIT]
+        th.UpdatePipeline(T_LATEST)
+        info = th.GetDataInformation()
+        post["low_pressure_cells"] = {"limit": LOW_P_LIMIT, "count": info.GetNumberOfCells(),
+                                      "bounds": list(info.GetBounds())}
     except Exception as e:
-        print(f"Warning: Could not process/plot residuals. Error: {e}")
-    
-if __name__ == "__main__":
-    input_filepath = sys.argv[1]
-    job_directory = sys.argv[2]
-    base_case_dir = os.path.dirname(input_filepath)
-    os.makedirs(job_directory, exist_ok=True)
-    
-    geometry()
-    mesh()
-    cp_countour()
-    pressure_slice()
-    mach_slices()
-    mach_isosurface()
-    vorticity_isosurface()
-    wall_shear()
-    yplus()
-    print_and_plot_stats()
-    plot_residuals()
+        print("  low-pressure check failed:", e)
+    return post
+
+VOL_RAW = reader(["internalMesh"])
+T_LATEST = latest(VOL_RAW)
+VOL = derived(VOL_RAW)
+SURF = mirror(derived(reader([f"patch/{p}" for p in WALLS])))
+VEHICLE = [mirror(reader([f"patch/{p}" for p in WALLS] + ["patch/exhaust"]))]
+
+print("checks ...", flush=True)
+M = json.load(open(os.path.join(case, "metrics.json")))
+M["post"] = checks()
+with open(os.path.join(case, "metrics.json"), "w") as fh:
+    json.dump(M, fh, indent=2)
+
+print("derived parts ...", flush=True)
+pY0 = plane(VOL, [0, Y_SLICE, 0], [0, 1, 0])
+pY0_mesh = plane(VOL, [0, Y_SLICE, 0], [0, 1, 0], triangulate=False)
+pZ0 = mirror(plane(VOL, [0, 0, ZW], [0, 0, 1]))                  # wing root plane
+pZ0_mesh = mirror(plane(VOL, [0, 0, ZW], [0, 0, 1], triangulate=False))
+stations = [near_field(mirror(plane(VOL, [x, 0, 0], [1, 0, 0])), x) for x in STATIONS]
+WING_PLANE = f"z={ZW:g}"
+
+print("scenes ...", flush=True)
+# mesh
+mesh_scene("01 Mesh - centreline (whole)", [pY0_mesh], SIDE_FAR)
+mesh_scene("02 Mesh - centreline (near body)", [pY0_mesh], SIDE)
+mesh_scene("04 Mesh - nose prism layers", [pY0_mesh], NOSE)
+mesh_scene("05 Mesh - base and plume", [pY0_mesh], TAIL)
+mesh_scene(f"06 Mesh - wing plane {WING_PLANE}", [pZ0_mesh], TOP)
+mesh_scene("07 Mesh - surface", [], ISO_TOP)
+
+# numerical Schlieren: |grad rho| on a log scale, white (uniform flow) to black (shocks, shear layers)
+SCHLIEREN = dict(cmap="Grayscale", inverted=True, log=True, title="|grad rho| [kg/m4]")
+
+# centreline
+scalar_scene("10 Mach - centreline", "Mach", 0.0, 2.4, [pY0], SIDE)
+scalar_scene("11 Mach - centreline (far)", "Mach", 0.0, 2.4, [pY0], SIDE_FAR)
+scalar_scene("12 Schlieren - centreline", "Schlieren", 0.1, 100.0, [pY0], SIDE, **SCHLIEREN)
+scalar_scene("13 Pressure ratio - centreline", "PressureRatio", 0.4, 2.0, [pY0], SIDE, title="p / p_inf")
+scalar_scene("14 Temperature - centreline", "T", 200.0, 340.0, [pY0], SIDE, title="T [K]")
+scalar_scene("15 Total pressure recovery - centreline", "PressureRecovery", 0.3, 1.0, [pY0], SIDE,
+             title="p0 / p0_inf")
+scalar_scene("16 Turbulent viscosity ratio - centreline", "TurbulentViscosityRatio", 1.0, 3000.0, [pY0], SIDE,
+             title="mu_t / mu", log=True)
+
+# planform
+scalar_scene(f"20 Mach - wing plane {WING_PLANE}", "Mach", 0.0, 2.4, [pZ0], TOP)
+scalar_scene(f"21 Schlieren - wing plane {WING_PLANE}", "Schlieren", 0.1, 100.0, [pZ0], TOP, **SCHLIEREN)
+scalar_scene(f"22 Pressure ratio - wing plane {WING_PLANE}", "PressureRatio", 0.4, 2.0, [pZ0], TOP,
+             title="p / p_inf")
+
+# cross-sections
+scalar_scene("30 Mach - x stations", "Mach", 0.0, 2.4, stations, ISO_STN, vehicle=True)
+scalar_scene("31 Total pressure recovery - x stations", "PressureRecovery", 0.3, 1.0, stations, ISO_STN,
+             vehicle=True, title="p0 / p0_inf")
+for i, x in enumerate(STATIONS):     # each station head-on, looking forward from behind
+    aft = ([x, 0, 0.05], [x + 6.0, 0, 0.05], UPZ, 0.6 * B + 0.1)
+    scalar_scene(f"3{i + 2} Station x={x:.2f} - total pressure recovery", "PressureRecovery", 0.3, 1.0,
+                 [stations[i]], aft, title="p0 / p0_inf")
+
+# exhaust plume
+scalar_scene("50 Plume - velocity ratio", "VelocityRatio", 0.0, 2.6, [pY0], TAIL, title="U / U_inf")
+scalar_scene("51 Plume - temperature", "T", 200.0, 2300.0, [pY0], TAIL, title="T [K]")
+scalar_scene("52 Plume - pressure ratio", "PressureRatio", 0.0, 2.0, [pY0], TAIL, title="p / p_inf")
+scalar_scene("53 Plume - Schlieren", "Schlieren", 0.1, 100.0, [pY0], TAIL, **SCHLIEREN)
+
+# surface quantities
+scalar_scene("60 Surface - Cp (top)", "Cp", -0.5, 0.5, [SURF], ISO_TOP)
+scalar_scene("61 Surface - Cp (bottom)", "Cp", -0.5, 0.5, [SURF], ISO_BOTTOM)
+scalar_scene("62 Surface - Cp (aft)", "Cp", -0.5, 0.5, [SURF], ISO_AFT)
+scalar_scene("63 Surface - wall y+ (top)", "yPlus", 0.0, 300.0, [SURF], ISO_TOP, title="y+")
+scalar_scene("64 Surface - wall y+ (bottom)", "yPlus", 0.0, 300.0, [SURF], ISO_BOTTOM, title="y+")
+scalar_scene("65 Surface - skin friction Cf (top)", "Cf", 0.0, 0.006, [SURF], ISO_TOP)
+scalar_scene("66 Surface - skin friction Cf (bottom)", "Cf", 0.0, 0.006, [SURF], ISO_BOTTOM)
+scalar_scene("67 Surface - temperature", "T", 200.0, 340.0, [SURF], ISO_TOP, title="T [K]")
+lic_scene("68 Surface - shear lines (top)", ISO_TOP)
+lic_scene("69 Surface - shear lines (bottom)", ISO_BOTTOM)
+print("post_process finished OK", flush=True)
