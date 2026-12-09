@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# One optimization round: collect -> surrogate.py -> optimize.py -> dse.py add -> sbatch the new designs
-#   sbatch surrogate_round.sh                       (5 rounds, each queued after the previous dse array)
-#   sbatch --export=ALL,ROUNDS_LEFT=3 surrogate_round.sh   (3 rounds)
+# One optimization round: collect -> surrogate.py -> stop if all 3 GP CV R2 >= R2_TARGET -> optimize -> sbatch
+#   sbatch surrogate_round.sh                                     (run until R2 >= 0.985, max 10 rounds)
+#   sbatch --export=ALL,R2_TARGET=0.985,ROUNDS_LEFT=0 surrogate_round.sh   (no round cap)
 #   sbatch --dependency=afterany:<dse array job id> surrogate_round.sh
 
 #SBATCH --job-name=dse_round
@@ -20,7 +20,8 @@ if squeue -u "$USER" --name=dse -h | grep -q .; then
     exit 1
 fi
 
-ROUNDS_LEFT=${ROUNDS_LEFT:-5}
+R2_TARGET=${R2_TARGET:-0.985}
+ROUNDS_LEFT=${ROUNDS_LEFT:-10}   # safety cap (0 = unlimited)
 
 module load StdEnv/2023
 module load python/3.11.5
@@ -47,6 +48,24 @@ cp dse_results/results.csv "$ROUND/results.csv"
 "$PY" surrogate.py | tee "$ROUND/surrogate.txt"
 cp "$OUT/surrogates.joblib" "$OUT/surrogate_cv.png" "$ROUND/"
 
+set +e
+"$PY" - "$ROUND/surrogate.txt" "$R2_TARGET" <<'EOF'
+import re, sys
+vals = [float(m) for m in re.findall(r"GP\s+R2\s+([0-9.eE+-]+)", open(sys.argv[1]).read())]
+assert len(vals) == 3, f"expected 3 GP R2 values, got {vals}"
+target = float(sys.argv[2])
+print(f"GP CV R2: {vals} (min {min(vals):.4f}, target {target:.4f})")
+sys.exit(0 if all(v >= target for v in vals) else 2)
+EOF
+RC=$?
+set -e
+if [ "$RC" -eq 0 ]; then
+    echo "Target R2 ($R2_TARGET) reached for all 3 metrics; stopping."
+    exit 0
+elif [ "$RC" -ne 2 ]; then
+    exit "$RC"
+fi
+
 "$PY" optimize.py | tee "$ROUND/optimize.txt"
 cp candidates.csv "$ROUND/"
 "$PY" dse.py add candidates.csv | tee -a "$ROUND/optimize.txt"
@@ -58,9 +77,10 @@ JOB=$(sbatch --parsable --array="$IDS" dse_run.sh)
 
 echo "Submitted designs $IDS as job $JOB" | tee -a "$ROUND/optimize.txt"
 
-if [ "$ROUNDS_LEFT" -gt 1 ]; then
-    NEXT=$(sbatch --parsable --dependency=afterany:$JOB --export=ALL,ROUNDS_LEFT=$((ROUNDS_LEFT - 1)) "$SLURM_SUBMIT_DIR/surrogate_round.sh")
-    echo "Queued next round as job $NEXT ($((ROUNDS_LEFT - 1)) after this one)" | tee -a "$ROUND/optimize.txt"
+if [ "$ROUNDS_LEFT" -eq 0 ] || [ "$ROUNDS_LEFT" -gt 1 ]; then
+    NEXT_LEFT=$((ROUNDS_LEFT == 0 ? 0 : ROUNDS_LEFT - 1))
+    NEXT=$(sbatch --parsable --dependency=afterany:$JOB --export=ALL,R2_TARGET=$R2_TARGET,ROUNDS_LEFT=$NEXT_LEFT "$SLURM_SUBMIT_DIR/surrogate_round.sh")
+    echo "Queued next round as job $NEXT (target R2 >= $R2_TARGET, rounds left: $NEXT_LEFT)" | tee -a "$ROUND/optimize.txt"
 else
-    echo "Final round done"
+    echo "Max rounds cap reached before R2 >= $R2_TARGET; final array job $JOB submitted" | tee -a "$ROUND/optimize.txt"
 fi
