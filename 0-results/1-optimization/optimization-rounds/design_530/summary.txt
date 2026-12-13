@@ -1,0 +1,46 @@
+
+====================================================
+ AERODYNAMIC METRICS   [ok]
+====================================================
+  averaged over final 10% (4917 samples, t = 0.018 -> 0.02 s)
+  symmetry factor        x2
+----------------------------------------------------
+  Drag force  (X)   :     125.516 N   +/- 0.017
+  Lift force  (Z)   :     207.919 N   +/- 0.136
+    pressure        :      52.336 N
+    viscous         :      73.180 N
+  Pitch moment      :      -6.710 N.m
+----------------------------------------------------
+  Cd                :     0.01019
+  Cl                :     0.01687
+  CmPitch           :    -0.00073
+  L/D               :      1.6565
+----------------------------------------------------
+  drag drift        :     +0.0123 %  (tolerance 0.20 %)
+  y+  avg / max     :  76.08 / 526.55
+  side force (raw)  :      50.784 N  [half-model diagnostic, not an aircraft load]
+  mesh / solve time :  70.2 / 7245.4 s
+  total time        :  7315.7 s
+====================================================
+  CONVERGED: True
+====================================================
+
+== Exhaust (fixed mass-flow supersonic inlet on the flat base) ==
+  0.2851 kg/s, T0 2250 K -> U 1118.3 m/s, Mach 1.382, p 15233 Pa, T 1627.8 K
+  gross thrust 342.85 N +/- 0.00 (target 343.75 N, -0.26 %)
+  net axial force (drag - thrust) -217.33 N
+
+== Wall y+ (latest time) ==
+  uav            area avg    76.84   max    526.55
+  base           area avg   260.23   max    616.01
+
+== Field extremes (fluid volume) ==
+  p                          min        5033.95   max        31467.9
+  T                          min        180.278   max        1719.92
+  Mach                       min              0   max        1.87558
+  TurbulentViscosityRatio    min              0   max        2540.81
+  rho                        min      0.0244316   max       0.364324
+  PressureRecovery           min       0.169545   max        1.61023
+
+== Cells with p < 2000 Pa: 0 ==
+  none
