@@ -1,0 +1,14 @@
+
+8 feasible designs in CFD, best design_358: drag 195.09 N, lift 232.7 N, trim CG 0.340 MAC
+
+Optimising on the surrogates (5 designs, constraints at 2 sigma)...
+  design_512  lift_N   346.9 +/-  21.3  drag_N   144.7 +/-   5.1  cm_pitch_Nm    -0.1 +/-  13.7  trim CG 0.350 +/- 0.050 MAC
+  design_513  lift_N   562.5 +/-  31.2  drag_N   143.7 +/-   7.7  cm_pitch_Nm    -2.8 +/-  20.6  trim CG 0.356 +/- 0.046 MAC
+  design_514  lift_N   395.6 +/-  24.1  drag_N   144.6 +/-   5.3  cm_pitch_Nm    -0.0 +/-  15.2  trim CG 0.350 +/- 0.050 MAC
+  design_515  lift_N   363.8 +/-  21.2  drag_N   143.6 +/-   5.1  cm_pitch_Nm    -0.4 +/-  14.1  trim CG 0.351 +/- 0.049 MAC
+  design_516  lift_N   324.3 +/-  18.1  drag_N   145.3 +/-   4.5  cm_pitch_Nm    -0.8 +/-  12.7  trim CG 0.353 +/- 0.048 MAC
+
+Wrote /scratch/prahaas1/supersonic-uav-ura/2-optimization/candidates.csv
+Added designs 512-516 to dse/designs.csv
+Submitted designs 512,513,514,515,516 as job 30263941
+Queued next round as job 30263942 (target R2 >= 1.01, rounds left: 3)

@@ -1,0 +1,20 @@
+Previous candidates, CFD vs predicted (z = (CFD - predicted) / std):
+  design_517  lift_N   202.5 (pred   217.9, z -1.45)  drag_N   134.9 (pred   135.8, z -0.43)  cm_pitch_Nm     4.3 (pred    -0.2, z +0.54)  trim CG 0.322 MAC (pred 0.351)  FEASIBLE
+  design_518  lift_N   208.2 (pred   215.4, z -0.75)  drag_N   136.1 (pred   135.8, z +0.12)  cm_pitch_Nm     1.6 (pred    -1.2, z +0.36)  trim CG 0.340 MAC (pred 0.357)  FEASIBLE
+  design_519  lift_N   212.7 (pred   222.0, z -1.03)  drag_N   135.6 (pred   136.1, z -0.18)  cm_pitch_Nm     3.1 (pred    -1.7, z +0.65)  trim CG 0.331 MAC (pred 0.360)  FEASIBLE
+  design_520  lift_N   211.5 (pred   221.5, z -1.02)  drag_N   135.3 (pred   136.3, z -0.51)  cm_pitch_Nm     2.0 (pred    -1.2, z +0.42)  trim CG 0.338 MAC (pred 0.357)  FEASIBLE
+  design_521  lift_N   226.2 (pred   230.3, z -0.39)  drag_N   136.2 (pred   136.9, z -0.30)  cm_pitch_Nm     1.8 (pred    -1.9, z +0.47)  trim CG 0.340 MAC (pred 0.361)  FEASIBLE
+
+18 feasible designs in CFD, best design_517: drag 134.94 N, lift 202.5 N, trim CG 0.322 MAC
+
+Optimising on the surrogates (5 designs, constraints at 2 sigma)...
+  design_522  lift_N   223.0 +/-   5.0  drag_N   131.0 +/-   1.2  cm_pitch_Nm    -9.6 +/-   3.6  trim CG 0.407 +/- 0.021 MAC
+  design_523  lift_N   229.9 +/-   8.8  drag_N   131.3 +/-   2.1  cm_pitch_Nm    -4.1 +/-   5.6  trim CG 0.373 +/- 0.031 MAC
+  design_524  lift_N   217.2 +/-   6.9  drag_N   130.8 +/-   1.6  cm_pitch_Nm    -6.8 +/-   4.7  trim CG 0.391 +/- 0.028 MAC
+  design_525  lift_N   212.9 +/-   7.0  drag_N   130.2 +/-   1.5  cm_pitch_Nm    -5.1 +/-   4.9  trim CG 0.382 +/- 0.030 MAC
+  design_526  lift_N   216.9 +/-   8.6  drag_N   130.9 +/-   2.0  cm_pitch_Nm    -2.4 +/-   5.8  trim CG 0.364 +/- 0.035 MAC
+
+Wrote /scratch/prahaas1/supersonic-uav-ura/2-optimization/candidates.csv
+Added designs 522-526 to dse/designs.csv
+Submitted designs 522,523,524,525,526 as job 30282676
+Queued next round as job 30282677 (target R2 >= 1.01, rounds left: 1)
