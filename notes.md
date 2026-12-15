@@ -88,9 +88,6 @@
 - validated supersonic template
 - validated subsonic template
 - get results for full flight envelope
-- evaluate stability derivatives, static margin and CG envelopes, & trim conditions - TODO
-- finalize component placement to satisfy CG envelope - TODO
-  - fuel tanks, engine, inlet location, etc
 
 ### Detail Subsonic Case Template
 
@@ -115,3 +112,9 @@
   - exhaust: mass-flow inlet (engine-face air flow + fuel) at T0 = 2250 K
   - adiabatic no-slip walls with Spalding wall functions
 - schemes: vanLeer reconstruction, cellMDLimited gradients, limitedLinear for k/omega
+
+## Stability Analysis
+
+- evaluate stability derivatives, static margin and CG envelopes, & trim conditions
+- finalize component placement to satisfy CG envelope - TODO
+  - fuel tanks, engine, inlet location, etc
