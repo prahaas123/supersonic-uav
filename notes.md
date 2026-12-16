@@ -116,5 +116,5 @@
 ## Stability Analysis
 
 - evaluate stability derivatives, static margin and CG envelopes, & trim conditions
-- finalize component placement to satisfy CG envelope - TODO
+- finalize component placement to satisfy CG envelope
   - fuel tanks, engine, inlet location, etc
