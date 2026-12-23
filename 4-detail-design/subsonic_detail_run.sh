@@ -43,6 +43,7 @@ pip install --no-index --upgrade pip
 pip install --no-index numpy matplotlib
 
 export SQUEUE_FORMAT='%i","%j","%t","%M","%L","%D","%C","%m","%b","%R'
+export UCX_VFS_ENABLE=n
 
 python3 subsonic_run.py --mach ${MACHS[$i]} --alpha ${ALPHAS[$i]} --beta ${BETAS[$i]} --altitude ${ALTITUDES[$i]} \
                         --cg-x $CG_X --recovery ${RECOVERIES[$i]} --p-back ${P_BACKS[$i]} --init-from $INIT_FROM

@@ -23,6 +23,7 @@ pip install --no-index --upgrade pip
 pip install --no-index numpy matplotlib
 
 export SQUEUE_FORMAT='%i","%j","%t","%M","%L","%D","%C","%m","%b","%R'
+export UCX_VFS_ENABLE=n
 
 # Optional argument: case directory (default ./inlet_baseline), e.g. sbatch run_inlet.sh ./inlet_LD55_AR15
 python3 run_inlet.py "$@"

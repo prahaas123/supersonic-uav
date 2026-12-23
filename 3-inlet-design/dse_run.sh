@@ -28,5 +28,6 @@ pip install --no-index --upgrade pip
 pip install --no-index numpy matplotlib
 
 export SQUEUE_FORMAT='%i","%j","%t","%M","%L","%D","%C","%m","%b","%R'
+export UCX_VFS_ENABLE=n
 
 python3 dse.py run $SLURM_ARRAY_TASK_ID

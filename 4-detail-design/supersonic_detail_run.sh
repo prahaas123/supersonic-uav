@@ -38,6 +38,7 @@ pip install --no-index --upgrade pip
 pip install --find-links=$SCRATCH/pyfoam_wheel --no-index PyFoam matplotlib
 
 export SQUEUE_FORMAT='%i","%j","%t","%M","%L","%D","%C","%m","%b","%R'
+export UCX_VFS_ENABLE=n
 
 python3 supersonic_detail_run.py --mach ${MACHS[$i]} --alpha ${ALPHAS[$i]} --beta ${BETAS[$i]} \
                                  --altitude ${ALTITUDES[$i]} --cg-x $CG_X --p-back ${P_BACKS[$i]} --init-from $INIT_FROM
