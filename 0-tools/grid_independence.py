@@ -49,7 +49,7 @@ REFINEMENT_LEVELS = [
     (2, (28, 12, 24)),
     (3, (35, 15, 30)),
     (4, (42, 18, 36)),   # template
-    (5, (49, 21, 42)),
+    (5, (63, 27, 54)),
 ]
 DOMAIN_Y = 10.0          # blockMeshDict y extent, background cells are cubic
 
