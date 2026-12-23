@@ -55,6 +55,8 @@ DESIGN_MACH        = 1.5         # design point: supersonic_detail_run.py calibr
 DESIGN_ALTITUDE_M  = 15000.0     # Mach 1.5, alpha 0: 0.2672 kg/s at engine-face recovery 0.7747)
 DESIGN_MDOT_FACE   = 0.2672      # [kg/s]
 DESIGN_RECOVERY    = 0.7747      # engine-face p0 / p0_inf
+THROAT_CD          = 0.985       # plug throat discharge coefficient
+PLUG_SUBSONIC_FRAC = 0.98        # max fraction of choked throat flow kept subsonic in rhoSimpleFoam
 PT_RECOVERY_EST    = 0.97        # subsonic engine-face p0 / p0_inf assumed for the back pressure (S-duct
                                  # recovery of design 39 is 0.979; lip losses at low Mach lower it)
 CAPTURE_AREA       = 0.0031225   # [m2] inlet capture area (0-results/inlet_design_39/metrics.json),
@@ -254,6 +256,9 @@ def subsonic_mach(mdot, area, p0, T0):
         lo, hi = (mid, hi) if mass_flux(mid, p0, T0) < mdot / area else (lo, mid)
     return 0.5 * (lo + hi)
 
+def choked_mass_flow(area, p0, T0):
+    return area * mass_flux(1.0, p0, T0)
+
 def turbulence(U, rho, T, intensity, visc_ratio):
     # (k, omega, nut) from a turbulence intensity and a viscosity ratio
     k = 1.5 * (intensity * U) ** 2
@@ -276,8 +281,7 @@ def flow_conditions(geo, half):
     a, b = math.radians(ALPHA_DEG), math.radians(BETA_DEG)
     k, omega, nut = turbulence(U, rho, T, FREESTREAM_TURB_INTENSITY, FREESTREAM_VISC_RATIO)
 
-    # Engine face: Mach number of the design corrected mass flow (constant on the operating line), the 1D
-    # static pressure there at the assumed recovery is the outlet back pressure
+    # Engine face: design corrected flow, capped below plug throat choke when using the plug STL
     ef = geo["engine_face"]
     _, _, p0_design, T0_design = total_conditions(DESIGN_MACH, DESIGN_ALTITUDE_M)
     M_ef = subsonic_mach(DESIGN_MDOT_FACE, ef["area"], DESIGN_RECOVERY * p0_design, T0_design)
@@ -285,9 +289,19 @@ def flow_conditions(geo, half):
         raise SystemExit(f"the design mass flow {DESIGN_MDOT_FACE:g} kg/s chokes the {ef['area'] * 1e4:.2f} cm2 "
                          "engine face")
     p0_ef = PT_RECOVERY_EST * p0_inf
-    p_ef = p0_ef / (1.0 + 0.5 * (GAMMA - 1.0) * M_ef ** 2) ** (GAMMA / (GAMMA - 1.0))
     mdot_air = mass_flux(M_ef, p0_ef, T0_inf) * ef["area"]
-    p_back = p_ef if P_BACK is None else float(P_BACK)
+    has_plug = ef["throat_area"] < 0.95 * ef["area"]
+    mdot_choked = THROAT_CD * choked_mass_flow(ef["throat_area"], p0_ef, T0_inf) if has_plug else None
+    if has_plug and mdot_air > PLUG_SUBSONIC_FRAC * mdot_choked:
+        mdot_air = PLUG_SUBSONIC_FRAC * mdot_choked
+        M_ef = subsonic_mach(mdot_air, ef["area"], p0_ef, T0_inf)
+    p_ef = p0_ef / (1.0 + 0.5 * (GAMMA - 1.0) * M_ef ** 2) ** (GAMMA / (GAMMA - 1.0))
+    if has_plug:
+        M_out = subsonic_mach(mdot_air, ef["outlet_area"], p0_ef, T0_inf)
+        p_out_1d = p0_ef / (1.0 + 0.5 * (GAMMA - 1.0) * M_out ** 2) ** (GAMMA / (GAMMA - 1.0))
+    else:
+        p_out_1d = p_ef
+    p_back = p_out_1d if P_BACK is None else float(P_BACK)
 
     # Exhaust, fuel at the design fuel-air ratio: convergent nozzle of the exhaust area. Subsonic at the
     # ambient pressure -> exit at p_inf; otherwise choked, sonic exit at the pressure that passes the flow
@@ -315,7 +329,9 @@ def flow_conditions(geo, half):
         k_inf=k, omega_inf=omega, nut_inf=nut,
         mdot_air=mdot_air, mdot_fuel=mdot_fuel, mdot_exhaust=mdot_ex, T0_exhaust=T0_EXHAUST, p_exhaust=p_ex,
         engine_face_area=ef["area"], engine_face_x=ef["x"], engine_face_centre=ef["centre"],
-        engine_face_radius=ef["radius"], outlet_x=ef["x_outlet"], pt_recovery_est=PT_RECOVERY_EST,
+        engine_face_radius=ef["radius"], outlet_x=ef["x_outlet"], outlet_area=ef["outlet_area"],
+        throat_area=ef["throat_area"], throat_x=ef["throat_x"], mdot_choked_1d=mdot_choked,
+        pt_recovery_est=PT_RECOVERY_EST,
         design_mach=DESIGN_MACH, design_altitude_m=DESIGN_ALTITUDE_M, design_mdot_face=DESIGN_MDOT_FACE,
         design_recovery=DESIGN_RECOVERY,
         mach_engine_face_1d=M_ef, p_engine_face_1d=p_ef, p0_engine_face_1d=p0_ef,
@@ -382,12 +398,17 @@ def geometry_info(path):
         area_moment[name] = np.cross(p.mean(axis=1), n).sum(axis=0).tolist()   # sum of r x n dA about 0
         normal[name] = list(s / np.linalg.norm(s)) if np.linalg.norm(s) > 0 else [0.0, 0.0, 0.0]
         centre[name] = [float(c) for c in (a[:, None] * p.mean(axis=1)).sum(axis=0) / a.sum()]
-    # Engine face: the upstream end of the straight extension (along x), the same section as the outlet
+    # Engine face: upstream end of extension; throat: minimum radius along extension
     if abs(normal["outlet"][0]) < 0.999:
         raise SystemExit(f"{path}: the outlet must be a plane normal to x (normal {normal['outlet']})")
-    x_ef = float(np.asarray(verts["extension"], dtype=float)[:, 0].min())
-    engine_face = {"x": x_ef, "centre": [x_ef, centre["outlet"][1], centre["outlet"][2]], "area": area["outlet"],
-                   "radius": math.sqrt(area["outlet"] / math.pi), "x_outlet": centre["outlet"][0]}
+    ext = np.asarray(verts["extension"], dtype=float)
+    r_ext = np.hypot(ext[:, 1] - centre["outlet"][1], ext[:, 2] - centre["outlet"][2])
+    x_ef = float(ext[:, 0].min())
+    r_ef = float(r_ext[ext[:, 0] < x_ef + 1e-5].mean())
+    i_t = int(np.argmin(r_ext))
+    engine_face = {"x": x_ef, "centre": [x_ef, centre["outlet"][1], centre["outlet"][2]], "area": math.pi * r_ef ** 2,
+                   "radius": r_ef, "x_outlet": centre["outlet"][0], "outlet_area": area["outlet"],
+                   "throat_area": math.pi * float(r_ext[i_t]) ** 2, "throat_x": float(ext[i_t, 0])}
     return {"area": area, "normal": normal, "engine_face": engine_face, "vector_area": vector_area,
             "area_moment": area_moment}
 
