@@ -15,18 +15,40 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "0-tools"))
 sys.path.insert(0, os.path.join(HERE, "..", "2-optimization"))
 import metrics
-from supersonic_run import (
-    isa_atmosphere, prepare, solve, cleanup,
-    ALTITUDE_M, MACH, NP, SYMMETRY, UAV_PARAMS
-)
+import supersonic_run as sr
+
+sr.CASE_TEMPLATE = os.path.join(HERE, "..", "2-optimization", "case_template_supersonic")
 
 RESULTS_CSV = "grid_independence.csv"
+
+DESIGN_530 = dict(
+    x_location=0.0,
+    y_rotation=1.575971,
+    seg1root_chord=1.203393,
+    seg1_taper=0.54149,
+    seg1_span=0.206239,
+    seg1_sweep=63.365333,
+    seg1_twist=-1.294804,
+    seg1_dihedral=0.0,
+    seg2_taper=0.153208,
+    seg2_span=0.35526,
+    seg2_sweep=66.032355,
+    seg2_twist=-2.694747,
+    seg2_dihedral=0.0,
+    tc_root=0.020522,
+    tc_break=0.025366,
+    tc_tip=0.032885,
+    thick_loc=0.320783,
+    wing_tess_w=101,
+    seg1_tess_u=35,
+    seg2_tess_u=35,
+)
 
 REFINEMENT_LEVELS = [
     (1, (21,  9, 18)),
     (2, (28, 12, 24)),
-    (3, (35, 15, 30)),   # template
-    (4, (42, 18, 36)),
+    (3, (35, 15, 30)),
+    (4, (42, 18, 36)),   # template
     (5, (49, 21, 42)),
 ]
 DOMAIN_Y = 10.0          # blockMeshDict y extent, background cells are cubic
@@ -34,7 +56,8 @@ DOMAIN_Y = 10.0          # blockMeshDict y extent, background cells are cubic
 FIELDNAMES = [
     "level", "nx", "ny", "nz", "dx", "total_cells",
     "layers_avg", "layer_thickness_pct",
-    "drag_N", "lift_N", "Cd", "Cl",
+    "drag_N", "drag_pressure_N", "drag_viscous_N", "lift_N", "cm_pitch_Nm",
+    "Cd", "Cl", "exhaust_thrust_N",
     "converged", "drag_drift_pct", "drag_std_N",
     "yplus_avg", "yplus_max", "max_non_ortho", "max_skewness",
     "cap_hit", "status", "mesh_time_s", "solve_time_s", "runtime_s", "job",
@@ -60,7 +83,7 @@ def mesh_with_log(job_directory):
         f"surfaceFeatureExtract -case {job_directory}",
         f"blockMesh -case {job_directory}",
         f"decomposePar -case {job_directory}",
-        f"set -o pipefail; mpirun -np {NP} snappyHexMesh -parallel -overwrite "
+        f"set -o pipefail; mpirun -np {sr.NP} snappyHexMesh -parallel -overwrite "
         f"-case {job_directory} 2>&1 | tee {log}",
         f"reconstructParMesh -constant -case {job_directory}",
         f"rm -rf {job_directory}/processor*",
@@ -127,7 +150,7 @@ def run_level(level, nx, ny, nz, atm, u_inf, keep=False):
                status="started")
 
     t0 = time.time()
-    refs = prepare(job_dir, atm, u_inf, UAV_PARAMS)
+    refs = sr.prepare(job_dir, atm, u_inf, DESIGN_530)
     if refs is None:
         row["status"] = "prepare_failed"
         return row
@@ -151,7 +174,7 @@ def run_level(level, nx, ny, nz, atm, u_inf, keep=False):
 
     t_solve = time.time()
     try:
-        solved = solve(job_dir)
+        solved = sr.solve(job_dir)
     except Exception as e:
         print(f"  Exception during solving: {e}")
         solved = False
@@ -161,10 +184,15 @@ def run_level(level, nx, ny, nz, atm, u_inf, keep=False):
         return row
     row["solve_time_s"] = round(time.time() - t_solve, 1)
 
-    m = metrics.write_metrics(job_dir, symmetry_factor=SYMMETRY, extra=refs)
+    m = metrics.write_metrics(
+        job_dir, symmetry_factor=sr.SYMMETRY,
+        extra={**refs, "flow": sr.flow_conditions(atm, u_inf, refs)},
+    )
+    m.update(sr.exhaust_thrust(job_dir))
     print(metrics.format_summary(m))
 
-    for key in ("drag_N", "lift_N", "Cd", "Cl", "converged",
+    for key in ("drag_N", "drag_pressure_N", "drag_viscous_N", "lift_N", "cm_pitch_Nm",
+                "Cd", "Cl", "exhaust_thrust_N", "converged",
                 "drag_drift_pct", "drag_std_N", "yplus_avg", "yplus_max",
                 "status"):
         if m.get(key) is not None:
@@ -173,7 +201,7 @@ def run_level(level, nx, ny, nz, atm, u_inf, keep=False):
     row["runtime_s"] = round(time.time() - t0, 1)
 
     if not keep:
-        cleanup(job_dir)
+        sr.cleanup(job_dir)
     return row
 
 
@@ -186,10 +214,10 @@ def main():
                     help="keep case directories instead of cleaning up")
     args = ap.parse_args()
 
-    atm = isa_atmosphere(ALTITUDE_M)
-    u_inf = MACH * atm["a"]
-    print(f"ISA {ALTITUDE_M / 1000:.0f} km | Mach {MACH} | U = {u_inf:.1f} m/s | "
-          f"symmetry factor x{SYMMETRY:g}")
+    atm = sr.isa_atmosphere(sr.ALTITUDE_M)
+    u_inf = sr.MACH * atm["a"]
+    print(f"ISA {sr.ALTITUDE_M / 1000:.0f} km | Mach {sr.MACH} | U = {u_inf:.1f} m/s | "
+          f"symmetry factor x{sr.SYMMETRY:g}")
 
     levels = [(lv, n) for lv, n in REFINEMENT_LEVELS
               if args.levels is None or lv in args.levels]
