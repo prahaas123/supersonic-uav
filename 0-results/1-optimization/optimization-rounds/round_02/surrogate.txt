@@ -1,63 +1,60 @@
 
-=== Lift [N]   (511 ok designs)
-  5-fold CV   GP        R2 0.9987   RMSE 32.64   within 2 sigma 94.7%
-               quadratic R2 0.9961   RMSE 57.68
-  final kernel: 4.91**2 * Matern(length_scale=[3.89, 6.36, 5.84, 7.61, 7.66, 6.37, 7.62, 6.28, 6.57, 8.72, 100, 100, 100, 100], nu=2.5) + WhiteKernel(noise_level=1e-08)
+=== Lift [N]   (517 ok designs)
+  5-fold CV   GP        R2 0.9987   RMSE 33.4   within 2 sigma 93.4%
+               quadratic R2 0.9962   RMSE 56.37
+  final kernel: 4.95**2 * Matern(length_scale=[3.9, 6.37, 5.85, 7.7, 7.76, 6.38, 7.66, 6.24, 6.58, 8.77, 100, 100, 100, 100], nu=2.5) + WhiteKernel(noise_level=1e-08)
   length scales (shorter = more influential):
-    y_rotation         3.893
-    seg1_taper         5.838
-    seg2_span          6.284
-    seg1root_chord     6.358
-    seg1_sweep         6.372
-    seg2_sweep         6.569
-    seg2_taper         7.614
-    seg1_twist         7.622
-    seg1_span          7.663
-    seg2_twist         8.717
+    y_rotation         3.895
+    seg1_taper         5.846
+    seg2_span          6.242
+    seg1root_chord     6.371
+    seg1_sweep         6.385
+    seg2_sweep         6.580
+    seg1_twist         7.659
+    seg2_taper         7.696
+    seg1_span          7.756
+    seg2_twist         8.773
     tc_root          100.000   <- no effect
     tc_break         100.000   <- no effect
     tc_tip           100.000   <- no effect
     thick_loc        100.000   <- no effect
 
-=== Drag [N]   (511 ok designs)
-  5-fold CV   GP        R2 0.9884   RMSE 6.9   within 2 sigma 91.8%
-               quadratic R2 0.9807   RMSE 8.896
-  final kernel: 5.34**2 * Matern(length_scale=[3.23, 6.56, 4.62, 6.25, 6.45, 4.68, 7.1, 5.97, 2.43, 8.58, 16, 8.82, 10.2, 7.14], nu=2.5) + WhiteKernel(noise_level=7.59e-05)
+=== Drag [N]   (517 ok designs)
+  5-fold CV   GP        R2 0.9880   RMSE 7.094   within 2 sigma 91.7%
+               quadratic R2 0.9810   RMSE 8.922
+  final kernel: 4.95**2 * Matern(length_scale=[3.11, 6.15, 4.6, 5.96, 6.18, 4.36, 6.84, 5.79, 2.39, 8.41, 14.8, 8.23, 10.2, 6.92], nu=2.5) + WhiteKernel(noise_level=1e-08)
   length scales (shorter = more influential):
-    seg2_sweep         2.430
-    y_rotation         3.228
-    seg1_taper         4.616
-    seg1_sweep         4.678
-    seg2_span          5.970
-    seg2_taper         6.246
-    seg1_span          6.450
-    seg1root_chord     6.560
-    seg1_twist         7.101
-    thick_loc          7.136
-    seg2_twist         8.577
-    tc_break           8.815
-    tc_tip            10.155
-    tc_root           15.996
+    seg2_sweep         2.395
+    y_rotation         3.113
+    seg1_sweep         4.364
+    seg1_taper         4.600
+    seg2_span          5.790
+    seg2_taper         5.961
+    seg1root_chord     6.150
+    seg1_span          6.179
+    seg1_twist         6.844
+    thick_loc          6.920
+    tc_break           8.229
+    seg2_twist         8.408
+    tc_tip            10.227
+    tc_root           14.796
 
-=== Pitching moment about CG [N.m]   (511 ok designs)
-  5-fold CV   GP        R2 0.9886   RMSE 21.18   within 2 sigma 92.6%
-               quadratic R2 0.9755   RMSE 31.12
-  final kernel: 4.11**2 * Matern(length_scale=[2.39, 5.48, 6.21, 3.24, 4.01, 3.45, 4.78, 3.93, 3.08, 5.19, 43.4, 39.8, 100, 20.7], nu=2.5) + WhiteKernel(noise_level=0.000587)
+=== Pitching moment about CG [N.m]   (517 ok designs)
+  5-fold CV   GP        R2 0.9885   RMSE 21.31   within 2 sigma 92.1%
+               quadratic R2 0.9759   RMSE 30.79
+  final kernel: 3.87**2 * Matern(length_scale=[2.32, 5.13, 5.87, 3.12, 3.86, 3.37, 4.65, 3.73, 2.93, 5.04, 36.5, 38.3, 100, 18], nu=2.5) + WhiteKernel(noise_level=0.00024)
   length scales (shorter = more influential):
-    y_rotation         2.391
-    seg2_sweep         3.085
-    seg2_taper         3.244
-    seg1_sweep         3.449
-    seg2_span          3.930
-    seg1_span          4.010
-    seg1_twist         4.776
-    seg2_twist         5.192
-    seg1root_chord     5.483
-    seg1_taper         6.210
-    thick_loc         20.749
-    tc_break          39.797
-    tc_root           43.361
+    y_rotation         2.325
+    seg2_sweep         2.933
+    seg2_taper         3.123
+    seg1_sweep         3.374
+    seg2_span          3.726
+    seg1_span          3.863
+    seg1_twist         4.653
+    seg2_twist         5.038
+    seg1root_chord     5.125
+    seg1_taper         5.874
+    thick_loc         18.029
+    tc_root           36.499
+    tc_break          38.271
     tc_tip           100.000   <- no effect
-
-Saved models to /scratch/prahaas1/supersonic-uav-ura/0-results/1-optimization/dse-results/surrogates.joblib
-Saved CV plot to /scratch/prahaas1/supersonic-uav-ura/0-results/1-optimization/dse-results/surrogate_cv.png
