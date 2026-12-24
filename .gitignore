@@ -8,7 +8,7 @@ archive
 *.stl
 0-results/3-detail-design/subsonic/
 0-results/3-detail-design/supersonic/
-4-detail-design/images*
+0-results/5-structural design/
 *.joblib
 *design_530_vs_543.png
 improvements.md
