@@ -1,0 +1,35 @@
+\begin{longtable}{rrrrrrrrc}
+\caption{Infill candidates: surrogate prediction (mean $\pm$ standard deviation) from the model trained before each round, against the CFD result.}\label{tab:rounds}\\
+\toprule
+Round & Design & \multicolumn{2}{c}{Drag, N} & \multicolumn{2}{c}{Lift, N} & \multicolumn{2}{c}{Moment, N m} & Feasible \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+ & & GP & CFD & GP & CFD & GP & CFD & \\
+\midrule
+\endfirsthead
+\toprule Round & Design & GP drag & CFD & GP lift & CFD & GP moment & CFD & Feasible \\ \midrule
+\endhead
+1 & 512 & $144.7\pm5.1$ & 147.7 & $346.8\pm21.2$ & 335.5 & $0.0\pm13.7$ & -8.4 & yes \\
+1 & 513 & $143.8\pm7.7$ & 163.3 & $562.4\pm31.2$ & 605.8 & $-2.9\pm20.5$ & -34.7 & yes \\
+1 & 514 & $144.6\pm5.3$ & 151.3 & $395.5\pm24.1$ & 382.2 & $0.1\pm15.2$ & -8.1 & yes \\
+1 & 515 & $143.7\pm5.1$ & 148.3 & $363.7\pm21.2$ & 359.2 & $-0.3\pm14.0$ & -13.5 & yes \\
+1 & 516 & $145.3\pm4.6$ & 147.6 & $324.2\pm18.1$ & 326.7 & $-0.8\pm12.6$ & -13.1 & yes \\
+\midrule
+2 & 517 & $135.8\pm1.9$ & 134.9 & $218.1\pm10.6$ & 202.5 & $-0.2\pm8.0$ & 4.3 & yes \\
+2 & 518 & $135.8\pm2.4$ & 136.1 & $215.5\pm9.5$ & 208.2 & $-1.1\pm7.5$ & 1.6 & yes \\
+2 & 519 & $136.1\pm2.6$ & 135.6 & $222.2\pm9.0$ & 212.7 & $-1.6\pm7.2$ & 3.1 & yes \\
+2 & 520 & $136.3\pm1.9$ & 135.3 & $221.6\pm9.8$ & 211.5 & $-1.2\pm7.4$ & 2.0 & yes \\
+2 & 521 & $136.9\pm2.4$ & 136.2 & $230.5\pm10.8$ & 226.2 & $-1.8\pm7.6$ & 1.8 & yes \\
+\midrule
+3 & 522 & $131.0\pm1.2$ & 129.8 & $223.0\pm5.0$ & 223.0 & $-9.6\pm3.6$ & -8.1 & yes \\
+3 & 523 & $131.3\pm2.1$ & 132.9 & $230.0\pm8.8$ & 232.4 & $-4.1\pm5.6$ & -2.4 & yes \\
+3 & 524 & $130.8\pm1.6$ & 131.7 & $217.2\pm6.9$ & 217.3 & $-6.8\pm4.7$ & -4.9 & yes \\
+3 & 525 & $130.2\pm1.5$ & 129.4 & $212.9\pm7.0$ & 214.4 & $-5.1\pm4.9$ & -4.7 & yes \\
+3 & 526 & $130.9\pm2.0$ & 130.3 & $217.0\pm8.6$ & 217.3 & $-2.4\pm5.8$ & -1.2 & yes \\
+\midrule
+4 & 527 & $127.2\pm1.2$ & 127.6 & $213.2\pm3.2$ & 216.7 & $-9.4\pm2.2$ & -11.3 & yes \\
+4 & 528 & $126.6\pm1.2$ & 126.3 & $206.6\pm4.7$ & 206.2 & $-7.9\pm3.5$ & -6.1 & yes \\
+4 & 529 & $125.7\pm1.0$ & 126.4 & $208.7\pm2.9$ & 206.8 & $-11.4\pm2.1$ & -9.9 & yes \\
+4 & 530 & $126.7\pm1.2$ & 125.5 & $208.4\pm4.7$ & 207.9 & $-8.6\pm3.2$ & -6.7 & yes \\
+4 & 531 & $126.4\pm0.9$ & 127.1 & $203.8\pm3.4$ & 207.2 & $-9.0\pm2.4$ & -12.1 & yes \\
+\bottomrule
+\end{longtable}

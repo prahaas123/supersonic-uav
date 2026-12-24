@@ -4,7 +4,8 @@
 archive
 *.vsp3
 *pycache*
-5-paper/
+5-paper/data/
+5-paper/scripts/
 *.stl
 0-results/3-detail-design/subsonic/
 0-results/3-detail-design/supersonic/
