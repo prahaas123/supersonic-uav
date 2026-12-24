@@ -1,40 +1,30 @@
 \PassOptionsToPackage{hidelinks}{hyperref}
-\IfFileExists{new-aiaa.cls}{\def\usenewaiaa{1}\documentclass[journal]{new-aiaa}}{\documentclass{aiaa-tc}}
+\documentclass[journal]{new-aiaa}
 
 \usepackage{graphicx}
-\usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{longtable}
 \setlength\LTleft{0pt}
-\usepackage{xcolor}
 \usepackage[labelformat=simple,labelsep=space,font=small]{subcaption}
 \renewcommand\thesubfigure{\alph{subfigure})}
-\usepackage{hyperref}
 \usepackage[capitalise,nameinlink]{cleveref}
 
 \newif\iffinal
 \finalfalse
 \newcommand{\placeholder}[1]{\iffinal\errmessage{Placeholder left in the document: #1}\else{\color{red}[PLACEHOLDER: #1]}\fi}
-\newcommand{\draftnote}[1]{\iffinal\errmessage{Draft note left in the document}\else{\color{blue}\itshape [Draft: #1]}\fi}
 
-\input{numbers}
 
 \title{Uncertainty-Margined Surrogate-Based Aerodynamic Optimization of a Small Supersonic UAV}
 
-\ifdefined\usenewaiaa
-  \author{Prahaas Kotni\footnote{\placeholder{Job Title, Department Name, Contact Email (Corresponding Author), and AIAA Member Grade (if any).}}}
-  \affil{University of Waterloo, Waterloo, Ontario N2L 3G1, Canada}
-\else
-  \author{Prahaas Kotni\thanks{\placeholder{Job Title, Department Name, Contact Email (Corresponding Author), and AIAA Member Grade (if any).}}\\
-    {\normalsize\itshape University of Waterloo, Waterloo, Ontario N2L 3G1, Canada}}
-\fi
+\author{Prahaas Kotni\footnote{\placeholder{Job Title, Department Name, Contact Email (Corresponding Author), and AIAA Member Grade (if any).}}}
+\affil{University of Waterloo, Waterloo, Ontario N2L 3G1, Canada}
 
 \begin{document}
 
 \maketitle
 
 \begin{abstract}
-This paper applies uncertainty-margined surrogate-based optimization to the wing of a \massTO~kg supersonic UAV cruising at Mach~\machCruise{} and \altCruise~km. A \nVars-variable cranked wing on a fuselage with a modeled supersonic exhaust jet is evaluated using OpenFOAM RANS simulations (\coreHoursPerCase{} core-hours each) subject to lift, drag, trim-position, and trailing-edge sweep constraints. Separate anisotropic Gaussian-process surrogates for lift, drag, and pitching moment are trained on \nLHS{} Latin hypercube samples (only \nFeasLHS{} feasible) and refined over \nRounds{} batch-infill rounds (\nInfill{} designs) by minimizing predicted drag with constraints enforced at two predictive standard deviations. Cross-validation on all \nDesigns{} designs yields $R^2$ of \cvRtwoLift\% (lift), \cvRtwoDrag\% (drag), and \cvRtwoMoment\% (moment), with \cvCoverDrag\% of held-out drag inside $\pm2\sigma$. All \nInfillFeas{} infill candidates satisfy every constraint in CFD, reducing cruise drag by \dragReduction\% from \lhsBestDrag~N to \finalDrag~N (level-4 drag GCI \gridDragGCImed\%). CFD verification confirms that removing the margin violates both lift (\marginZeroCFDLift~N) and trim (\marginZeroCFDCG$\,\bar c$) while yielding \marginZeroCFDDrag~N drag, whereas relaxing to $1\sigma$ after convergence yields a feasible \marginOneCFDDrag~N design. The entire study required \coreHours{} core-hours; Sobol' indices identify wing incidence as governing lift and moment, and taper, root chord, and inboard span as governing drag.
+This paper applies uncertainty-margined surrogate-based optimization to the wing of a 20~kg supersonic UAV cruising at Mach~1.5 and 15~km. A 14-variable cranked wing on a fuselage with a modeled supersonic exhaust jet is evaluated using OpenFOAM RANS simulations (159 core-hours each) subject to lift, drag, trim-position, and trailing-edge sweep constraints. Separate anisotropic Gaussian-process surrogates for lift, drag, and pitching moment are trained on 512 Latin hypercube samples (only 8 feasible) and refined over 4 batch-infill rounds (20 designs) by minimizing predicted drag with constraints enforced at two predictive standard deviations. Cross-validation on all 532 designs yields $R^2$ of 99.88\% (lift), 99.02\% (drag), and 98.95\% (moment), with 91.7\% of held-out drag inside $\pm2\sigma$. All 20 infill candidates satisfy every constraint in CFD, reducing cruise drag by 35.7\% from 195.1~N to 125.5~N (level-4 drag GCI 4.57\%). CFD verification confirms that removing the margin violates both lift (173.7~N) and trim (0.455$\,\bar c$) while yielding 123.8~N drag, whereas relaxing to $1\sigma$ after convergence yields a feasible 121.8~N design. The entire study required 84{,}833 core-hours; Sobol' indices identify wing incidence as governing lift and moment, and taper, root chord, and inboard span as governing drag.
 \end{abstract}
 
 \section*{Nomenclature}
@@ -76,20 +66,20 @@ $\hat\rho_{LM}$ & sample correlation between standardized lift and pitching-mome
 \addtocounter{table}{-1}
 
 \section{Introduction}
-\ifdefined\usenewaiaa\lettrine{A}{ }\else A \fi supersonic aircraft designed for one cruise point still has to satisfy several coupled constraints at once. The wing must carry the weight, the drag must stay below the available thrust, and the center of gravity that trims the aircraft has to fall where the internal layout can place it. Planform variables such as sweep, taper, span, and twist act on all of these together. Reynolds-averaged Navier--Stokes (RANS) simulation captures the viscous, shock, and exhaust-plume effects that these constraints depend on, but at \coreHoursPerCase{} core-hours per design on the mesh used here (\cref{sec:cfd}) it cannot be called thousands of times inside an optimizer. As a conservative lower bound, even \directDEGens{} generations of the differential-evolution search used here (\directDEEvals{} CFD evaluations) would take about \directDECoreHoursK{} thousand core-hours---\directDERatio{} times the cost of the entire study reported below---whereas realistic convergence in \nVars{} constrained dimensions typically requires \directDEGensLow--\directDEGensHigh+ generations (roughly \directDERatioLow--\directDERatioHigh{} times the study cost).
+\lettrine{A}{ }supersonic aircraft designed for one cruise point still has to satisfy several coupled constraints at once. The wing must carry the weight, the drag must stay below the available thrust, and the center of gravity that trims the aircraft has to fall where the internal layout can place it. Planform variables such as sweep, taper, span, and twist act on all of these together. Reynolds-averaged Navier--Stokes (RANS) simulation captures the viscous, shock, and exhaust-plume effects that these constraints depend on, but at 159 core-hours per design on the mesh used here (\cref{sec:cfd}) it cannot be called thousands of times inside an optimizer. As a conservative lower bound, even 10 generations of the differential-evolution search used here (2{,}100 CFD evaluations) would take about 335 thousand core-hours---3.9 times the cost of the entire study reported below---whereas realistic convergence in 14 constrained dimensions typically requires 50--150+ generations (roughly 20--59 times the study cost).
 
 \subsection{Related work}
 Two families of methods avoid calling an expensive solver at every step of a search; Martins~\cite{martins2022} reviews the trade-offs and open challenges of both in aerodynamic design. Adjoint methods compute the gradient of an objective with respect to many shape variables at the cost of roughly one extra flow solution, and have been applied to supersonic wing and wing-body shapes~\cite{reuther1995}. They need a solver with an adjoint implementation and a smooth, differentiable parametrization. Surrogate-based methods instead fit a cheap statistical model to a set of solver runs and search the model; Queipo et al.~\cite{queipo2005} and Forrester and Keane~\cite{forrester2009} review the approach for aerospace problems, and Forrester et al.~\cite{forrester2008} give a practical treatment. A surrogate treats the solver as a black box, so it works with any mesher and any solver, and it handles constraints that come from outside the flow solution, such as the trim position and the sweep limits used here.
 
 Kriging, or Gaussian-process regression, is the most common surrogate for this purpose. Sacks et al.~\cite{sacks1989} introduced it for deterministic computer experiments, and Rasmussen and Williams~\cite{rasmussen2006} give the machine-learning view used in this paper. To scale kriging to higher-dimensional design spaces, Bouhlel et al.~\cite{bouhlel2016} combined kriging with partial least squares (KPLS), now widely available alongside mixed-variable extensions in toolboxes such as SMT~2.0~\cite{saves2024}. The model returns a predictive standard deviation as well as a mean, which supports both exploration and constraint handling. In efficient global optimization, the expected improvement over the best design so far selects each new run~\cite{jones1998}; Jeong et al.~\cite{jeong2005} applied kriging-based optimization to aerodynamic design. Under black-box inequality constraints, constrained Bayesian optimization weights improvement by feasibility probability~\cite{gardner2014} or extends it to noisy evaluations~\cite{letham2019} and scalable trust-region searches~\cite{eriksson2021}. When constraints are nonlinear functions of multiple surrogate outputs---such as the trim-position ratio of pitching moment to lift used here---composite-function formulations~\cite{astudillo2019} propagate output uncertainty through the known outer mapping. When several simulations can run at once on a cluster, the infill step proposes a batch~\cite{ginsbourger2010}. In aerospace applications, Bartoli et al.~\cite{bartoli2019} and Priem et al.~\cite{priem2020} used adaptive mixture-of-experts surrogates with upper-trust-bound feasibility margins on constrained wing and aircraft problems; the present study adopts a simpler, transparent two-standard-deviation constraint margin directly on anisotropic Gaussian processes.
 
-Most supersonic design optimization studies concern larger vehicles. Unger and Coen~\cite{unger1993} optimized the planform and camber of a supersonic transport wing, Chung and Alonso~\cite{chung2002} and Choi et al.~\cite{choi2004} designed low-boom supersonic business jets with cokriging and multi-fidelity surrogates, and Li and Geiselhart~\cite{li2021} coupled low-boom shaping with mission constraints. Smaller unmanned supersonic vehicles have received comparatively little RANS-based optimization attention; Walter and Starkey~\cite{walter2012} examined conceptual sizing and optimization of a small supersonic UAV. A \massTO~kg vehicle powered by a compact rotating detonation engine has a thrust of only \thrustN~N, so the wing has to be sized against a much tighter drag limit while accounting for fuselage boattail and exhaust-plume interaction.
+Most supersonic design optimization studies concern larger vehicles. Unger and Coen~\cite{unger1993} optimized the planform and camber of a supersonic transport wing, Chung and Alonso~\cite{chung2002} and Choi et al.~\cite{choi2004} designed low-boom supersonic business jets with cokriging and multi-fidelity surrogates, and Li and Geiselhart~\cite{li2021} coupled low-boom shaping with mission constraints. Smaller unmanned supersonic vehicles have received comparatively little RANS-based optimization attention; Walter and Starkey~\cite{walter2012} examined conceptual sizing and optimization of a small supersonic UAV. A 20~kg vehicle powered by a compact rotating detonation engine has a thrust of only 343.75~N, so the wing has to be sized against a much tighter drag limit while accounting for fuselage boattail and exhaust-plume interaction.
 
 \subsection{Contributions and outline}
-This paper applies the surrogate-based approach to the wing of a \massTO~kg supersonic UAV and reports what it took. The wing has \nVars{} planform variables and four groups of constraints, and every design is evaluated with a RANS simulation that includes the fuselage boattail and supersonic exhaust plume. The contributions are:
+This paper applies the surrogate-based approach to the wing of a 20~kg supersonic UAV and reports what it took. The wing has 14 planform variables and four groups of constraints, and every design is evaluated with a RANS simulation that includes the fuselage boattail and supersonic exhaust plume. The contributions are:
 \begin{itemize}
 \item a workflow of Latin hypercube sampling, Gaussian-process models for lift, drag, and pitching moment, and batch infill with constraints applied at two predictive standard deviations, with the trim position's uncertainty propagated from the lift and moment models;
-\item a record of all \nDesigns{} designs, including a grid convergence study, the parallel cost of each run, and the surrogate accuracy at every stage;
+\item a record of all 532 designs, including a grid convergence study, the parallel cost of each run, and the surrogate accuracy at every stage;
 \item a comparison of the optimum with and without the constraint margin, and Sobol' sensitivity indices of the final surrogates.
 \end{itemize}
 \Cref{sec:problem} defines the design problem and \cref{sec:cfd} the CFD model. \Cref{sec:method} describes the surrogate and the infill procedure, \cref{sec:results} gives the results, and \cref{sec:discussion} discusses the margin, the cost, and the limitations.
@@ -98,90 +88,121 @@ This paper applies the surrogate-based approach to the wing of a \massTO~kg supe
 \label{sec:problem}
 
 \subsection{Mission and propulsion}
-The vehicle is a rail-launched UAV with a take-off mass of \massTO~kg. It cruises at Mach~\machCruise{} and \altCruise~km, where the ISA free stream has $T_\infty=\Tinf$~K, $p_\infty=\pinf$~Pa, and $\rho_\infty=\rhoinf$~kg/m$^3$, giving $U_\infty=\Uinf$~m/s, $q_\infty=\qinf$~Pa, and a unit Reynolds number of $\Rem\times10^{6}$~m$^{-1}$.
+The vehicle is a rail-launched UAV with a take-off mass of 20~kg. It cruises at Mach~1.5 and 15~km, where the ISA free stream has $T_\infty=216.65$~K, $p_\infty=12{,}045$~Pa, and $\rho_\infty=0.1937$~kg/m$^3$, giving $U_\infty=442.6$~m/s, $q_\infty=18{,}971$~Pa, and a unit Reynolds number of $6.03\times10^{6}$~m$^{-1}$.
 
-Propulsion is an air-breathing rotating detonation engine (RDE) burning Jet-A1; Lu and Braun~\cite{lu2014} review the cycle, compactness, and integration trade-offs of rotating detonation propulsion for high-speed vehicles. Perkowski et al.~\cite{perkowski2024} ran a kerosene-fueled RDE on preheated air without oxygen or hydrogen addition; at \rdeAir~g/s of air and \rdeFuel~g/s of fuel (equivalence ratio \rdePhi) it gave \rdeThrust~N. Scaling the engine down to \rdeAirScaled~g/s of air at the same specific impulse gives an estimated \thrustN~N, a thrust-to-weight ratio of \vehicleTW{} for the vehicle. An engine-only thrust-to-weight ratio of \engineTW{}\footnote{Hickey, J.-P., private communication, 2026.}, consistent with the compact high-thrust-density envelopes discussed for air-breathing RDEs~\cite{lu2014}, puts the engine mass between \engineMassMin{} and \engineMassMax~kg; \engineMass~kg is used here (engine $T/W=\engineOwnTW$). With \structMass~kg of structure and \fuelMass~kg of fuel, the remaining mass budget is allocated to payload and systems. In this study the engine sets the cruise thrust limit and its supersonic exhaust plume is modeled on the fuselage base (\cref{sec:cfd}); the air intake is not modeled.
+Propulsion is an air-breathing rotating detonation engine (RDE) burning Jet-A1; Lu and Braun~\cite{lu2014} review the cycle, compactness, and integration trade-offs of rotating detonation propulsion for high-speed vehicles. Perkowski et al.~\cite{perkowski2024} ran a kerosene-fueled RDE on preheated air without oxygen or hydrogen addition; at 1014~g/s of air and 86.2~g/s of fuel (equivalence ratio 1.25) it gave 1375~N. Scaling the engine down to 263.5~g/s of air at the same specific impulse gives an estimated 343.75~N, a thrust-to-weight ratio of 1.75 for the vehicle. An engine-only thrust-to-weight ratio of 5--12\footnote{Hickey, J.-P., private communication, 2026.}, consistent with the compact high-thrust-density envelopes discussed for air-breathing RDEs~\cite{lu2014}, puts the engine mass between 2.9 and 7.0~kg; 4.38~kg is used here (engine $T/W=8.0$). With 3.49~kg of structure and 7~kg of fuel, the remaining mass budget is allocated to payload and systems. In this study the engine sets the cruise thrust limit and its supersonic exhaust plume is modeled on the fuselage base (\cref{sec:cfd}); the air intake is not modeled.
 
 \subsection{Parametric geometry}
-The configuration is a cranked wing mounted on an axisymmetric fuselage. Both are generated in OpenVSP~\cite{mcdonald2022} by a script that writes a surface mesh for each design. The fuselage has a \fuseNose~m von K\'arm\'an nose starting at $x=-\noseX$~m, a \fuseDiam~m (\fuseDiamMM~mm) cylindrical section, and a \tailLength~m boattail beginning at the wing root trailing edge and tapering to a \baseDiamMM~mm flat base that forms the exhaust exit. Because the boattail tracks the wing root trailing edge, the fuselage length ranges from \fuseLengthMin{} to \fuseLengthMax~m across the design space. The wing root leading edge sits at $x=0$, \wingZ~m above the fuselage axis, with no dihedral. Each half-wing has two trapezoidal panels: an inboard panel from the root to the crank and an outboard panel from the crank to the tip. The sections are double-wedge profiles.
+The configuration is a cranked wing mounted on an axisymmetric fuselage. Both are generated in OpenVSP~\cite{mcdonald2022} by a script that writes a surface mesh for each design. The fuselage has a 0.47~m von K\'arm\'an nose starting at $x=-0.246$~m, a 0.14~m (140~mm) cylindrical section, and a 0.18~m boattail beginning at the wing root trailing edge and tapering to a 100~mm flat base that forms the exhaust exit. Because the boattail tracks the wing root trailing edge, the fuselage length ranges from 1.63 to 2.42~m across the design space. The wing root leading edge sits at $x=0$, 0.05~m above the fuselage axis, with no dihedral. Each half-wing has two trapezoidal panels: an inboard panel from the root to the crank and an outboard panel from the crank to the tip. The sections are double-wedge profiles.
 
-\Cref{tab:variables} lists the \nVars{} design variables and their bounds. The incidence $i_w$ rotates the whole wing about the $y$ axis; the fuselage stays at zero angle of attack, so $i_w$ and the two twist angles set the lift. The sweep angles are leading-edge sweeps. At Mach~\machCruise{} the Mach angle is \machAngle$^\circ$, so a leading edge swept by more than \sweepSubsonicLE$^\circ$ lies behind the Mach cone from the wing apex and stays subsonic. Both sweep ranges start at \sweepMin$^\circ$ for this reason (\cref{fig:planform}).
+\Cref{tab:variables} lists the 14 design variables and their bounds. The incidence $i_w$ rotates the whole wing about the $y$ axis; the fuselage stays at zero angle of attack, so $i_w$ and the two twist angles set the lift. The sweep angles are leading-edge sweeps. At Mach~1.5 the Mach angle is 41.8$^\circ$, so a leading edge swept by more than 48.2$^\circ$ lies behind the Mach cone from the wing apex and stays subsonic. Both sweep ranges start at 50$^\circ$ for this reason (\cref{fig:planform}).
 
 \begin{table}[htb]
 \centering
-\caption{Design variables, their bounds, and their values for the best design from the initial sample (design \lhsBestId) and the final design (\finalId).}
+\caption{Design variables, their bounds, and their values for the best design from the initial sample (design 358) and the final design (530).}
 \label{tab:variables}
 \small
-\input{tables/tab_variables}
+\begin{tabular}{llrrrr}
+\toprule
+Variable & Description & Lower & Upper & Design 358 & Design 530 \\
+\midrule
+$i_w$, deg & wing incidence & 0.00 & 3.00 & 1.40 & 1.58 \\
+$c_r$, m & root chord & 1.20 & 2.00 & 1.46 & 1.20 \\
+$\lambda_1$ & inboard taper, $c_k/c_r$ & 0.30 & 0.70 & 0.39 & 0.54 \\
+$\lambda_2$ & outboard taper, $c_t/c_k$ & 0.15 & 0.70 & 0.58 & 0.15 \\
+$b_1$, m & inboard panel span & 0.20 & 0.40 & 0.24 & 0.21 \\
+$\Lambda_1$, deg & inboard leading-edge sweep & 50.00 & 75.00 & 74.44 & 63.37 \\
+$\varepsilon_1$, deg & twist at the crank & -2.00 & 0.00 & -0.75 & -1.29 \\
+$b_2$, m & outboard panel span & 0.35 & 0.65 & 0.35 & 0.36 \\
+$\Lambda_2$, deg & outboard leading-edge sweep & 50.00 & 70.00 & 51.29 & 66.03 \\
+$\varepsilon_2$, deg & twist at the tip & -4.00 & 0.00 & -3.54 & -2.69 \\
+$(t/c)_r$ & root thickness ratio & 0.020 & 0.040 & 0.029 & 0.021 \\
+$(t/c)_k$ & crank thickness ratio & 0.025 & 0.045 & 0.042 & 0.025 \\
+$(t/c)_t$ & tip thickness ratio & 0.030 & 0.060 & 0.048 & 0.033 \\
+$x_t/c$ & maximum-thickness location & 0.30 & 0.60 & 0.51 & 0.32 \\
+\bottomrule
+\end{tabular}
 \end{table}
 
 \begin{figure}[htb]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_planform.pdf}
-\caption{Planform of the final design with \nPlanformSamples{} of the initial samples behind it. The dashed line is the Mach line from the wing apex at Mach~\machCruise.}
+\caption{Planform of the final design with 25 of the initial samples behind it. The dashed line is the Mach line from the wing apex at Mach~1.5.}
 \label{fig:planform}
 \end{figure}
 
 \subsection{Optimization problem}
-The objective is the cruise drag $D$ at a single flight condition, Mach~\machCruise{} and \altCruise~km. Four groups of constraints apply:
+The objective is the cruise drag $D$ at a single flight condition, Mach~1.5 and 15~km. Four groups of constraints apply:
 \begin{align}
 \min_{\mathbf{x}}\quad & D(\mathbf{x}) \nonumber\\
-\text{subject to}\quad & L(\mathbf{x}) \ge W = \weightN~\text{N}, \label{eq:lift}\\
-& D(\mathbf{x}) \le \thrustMargin\%\, T = \dragMaxN~\text{N}, \label{eq:drag}\\
-& \cgMin \le x_{trim}(\mathbf{x})/\bar c \le \cgMax, \label{eq:cg}\\
-& |\Lambda_{TE,1}|,\ |\Lambda_{TE,2}| \le \teSweepMax^\circ. \label{eq:te}
+\text{subject to}\quad & L(\mathbf{x}) \ge W = 196.2~\text{N}, \label{eq:lift}\\
+& D(\mathbf{x}) \le 80\%\, T = 275~\text{N}, \label{eq:drag}\\
+& 0.25 \le x_{trim}(\mathbf{x})/\bar c \le 0.45, \label{eq:cg}\\
+& |\Lambda_{TE,1}|,\ |\Lambda_{TE,2}| \le 35^\circ. \label{eq:te}
 \end{align}
-The drag limit keeps a \thrustReserve\% thrust reserve. The trim position $x_{trim}$ is the center-of-gravity location, measured from the leading edge of the mean aerodynamic chord $\bar c$, at which the pitching moment is zero:
+The drag limit keeps a 20\% thrust reserve. The trim position $x_{trim}$ is the center-of-gravity location, measured from the leading edge of the mean aerodynamic chord $\bar c$, at which the pitching moment is zero:
 \begin{equation}
-\frac{x_{trim}}{\bar c} = \cgRef - \frac{M_{ref}}{L\,\bar c},
+\frac{x_{trim}}{\bar c} = 0.35 - \frac{M_{ref}}{L\,\bar c},
 \label{eq:trim}
 \end{equation}
-where $M_{ref}$ is the pitching moment about a reference point at \cgRef$\,\bar c$. The band in \cref{eq:cg} is where the internal layout is expected to be able to place the center of gravity. The trailing-edge sweep limit in \cref{eq:te} keeps the panels buildable and is computed from the planform variables. Two more limits are geometric: the wing tip trailing edge must stay ahead of $x=\boxXmax$~m and the semi-span below \boxYmax~m, so that the wing lies inside the mesh refinement region of \cref{sec:mesh}.
+where $M_{ref}$ is the pitching moment about a reference point at 0.35$\,\bar c$. The band in \cref{eq:cg} is where the internal layout is expected to be able to place the center of gravity. The trailing-edge sweep limit in \cref{eq:te} keeps the panels buildable and is computed from the planform variables. Two more limits are geometric: the wing tip trailing edge must stay ahead of $x=4.2$~m and the semi-span below 1.6~m, so that the wing lies inside the mesh refinement region of \cref{sec:mesh}.
 
 \section{CFD model}
 \label{sec:cfd}
 
 \subsection{Solver and boundary conditions}
-The flow is solved with \texttt{rhoCentralFoam} from OpenFOAM v2312~\cite{weller1998}, a density-based solver that uses the central-upwind flux of Kurganov and Tadmor~\cite{kurganov2000,greenshields2010}. Density, velocity, and temperature are reconstructed with van Leer limiters, gradients use a cell-limited scheme, and the turbulence equations use first-order upwind convection. Turbulence is modeled with the $k$-$\omega$ SST model~\cite{menter1994} and wall functions. The gas is a perfect gas with JANAF heat capacity and Sutherland viscosity. The solver marches in time with an adaptive step at a maximum Courant number of \maxCo{} to a physical time of \simEndTime~ms (\nStepsMin{} to \nStepsMax{} steps across the study, $\Delta t \approx \dtMin\text{--}\dtMax\times10^{-7}$~s). In that time the free stream travels \flowTravel~m, \flowThroughBox{} times the length of the refined region around the aircraft. Because the small explicit time steps ($\Delta t \sim 10^{-7}$~s) push the per-step initial residuals of $k$ and $\omega$ down near $10^{-8}$, linear solver absolute tolerances are set to $\solverTol$; a looser tolerance (such as $10^{-8}$) causes \texttt{PBiCGStab} to exit in zero iterations and prematurely freeze the turbulence fields across the mesh.
+The flow is solved with \texttt{rhoCentralFoam} from OpenFOAM v2312~\cite{weller1998}, a density-based solver that uses the central-upwind flux of Kurganov and Tadmor~\cite{kurganov2000,greenshields2010}. Density, velocity, and temperature are reconstructed with van Leer limiters, gradients use a cell-limited scheme, and the turbulence equations use first-order upwind convection. Turbulence is modeled with the $k$-$\omega$ SST model~\cite{menter1994} and wall functions. The gas is a perfect gas with JANAF heat capacity and Sutherland viscosity. The solver marches in time with an adaptive step at a maximum Courant number of 0.5 to a physical time of 20~ms (41{,}504 to 75{,}888 steps across the study, $\Delta t \approx 2.6\text{--}4.8\times10^{-7}$~s). In that time the free stream travels 8.9~m, 1.9 times the length of the refined region around the aircraft. Because the small explicit time steps ($\Delta t \sim 10^{-7}$~s) push the per-step initial residuals of $k$ and $\omega$ down near $10^{-8}$, linear solver absolute tolerances are set to $10^{-12}$; a looser tolerance (such as $10^{-8}$) causes \texttt{PBiCGStab} to exit in zero iterations and prematurely freeze the turbulence fields across the mesh.
 
-Only half of the aircraft is meshed, with a symmetry plane at $y=0$. The inflow face has fixed free-stream pressure, temperature, and velocity. The far-field faces use free-stream conditions that switch between fixed and zero-gradient with the local flow direction, and pressure and temperature are extrapolated at the outflow face. The free-stream turbulence intensity is \turbIntensity\% with a mixing length of \mixLength~mm. Walls are no-slip and adiabatic.
+Only half of the aircraft is meshed, with a symmetry plane at $y=0$. The inflow face has fixed free-stream pressure, temperature, and velocity. The far-field faces use free-stream conditions that switch between fixed and zero-gradient with the local flow direction, and pressure and temperature are extrapolated at the outflow face. The free-stream turbulence intensity is 0.1\% with a mixing length of 20~mm. Walls are no-slip and adiabatic.
 
-On the flat \baseDiamMM~mm fuselage base (tessellated area \exhArea~cm$^2$), the RDE exhaust is imposed as a fixed supersonic inflow carrying \exhMdot~g/s (\rdeAirScaled~g/s of air and 21.6~g/s of fuel) at a stagnation temperature of \exhTzero~K. Solving the one-dimensional thrust balance $\dot m U_e + (p_e - p_\infty)A_e = T$ for $T=\thrustN$~N gives exit conditions $U_e=\exhU$~m/s, $T_e=\exhT$~K ($M_e=\exhMach$), and $p_e/p_\infty=\exhPratio$. Across all \nDesigns{} designs the integrated gross thrust on the exhaust patch matches the \thrustN~N target to within \exhThrustErrMax\% (mean difference \exhThrustErrMean\%).
+On the flat 100~mm fuselage base (tessellated area 78.2~cm$^2$), the RDE exhaust is imposed as a fixed supersonic inflow carrying 285.1~g/s (263.5~g/s of air and 21.6~g/s of fuel) at a stagnation temperature of 2250~K. Solving the one-dimensional thrust balance $\dot m U_e + (p_e - p_\infty)A_e = T$ for $T=343.75$~N gives exit conditions $U_e=1118$~m/s, $T_e=1628$~K ($M_e=1.38$), and $p_e/p_\infty=1.26$. Across all 532 designs the integrated gross thrust on the exhaust patch matches the 343.75~N target to within 0.5\% (mean difference -0.28\%).
 
 \subsection{Mesh}
 \label{sec:mesh}
-The mesh is built with \texttt{snappyHexMesh} in a box from $x=-\domXmin$ to $\domXmax$~m, $y=0$ to \domY~m, and $z=\pm\domZ$~m. The background cells are \bgCell~m cubes. A refinement box that encloses the shocks and the near wake ($-\boxXmin\le x\le \boxXmax$~m, $0\le y\le \boxYmax$~m, $|z|\le \boxZ$~m) is refined four levels, to \boxCell~mm, and a second level-6 box (\surfCellMax~mm) surrounds the exhaust plume from \plumeUp~mm ahead of the base to \plumeDown~m downstream with a half-width of \plumeHalfWidth~m. Surface cells are \surfCellMax~mm to \surfCellMin~mm (refinement levels 6 and 7), and \nLayers{} prism layers grow from a first-layer thickness of \firstLayer~mm at a ratio of \layerRatio{} on the wing and fuselage walls, while a narrow boattail strip immediately adjacent to the exhaust rim is kept layer-free to avoid distorting the exit face. Across all designs the area-averaged $y^+$ is between \yplusAvgMin{} and \yplusAvgMax{} (local minima \yplusMinMin--\yplusMinMax{} and maxima \yplusMaxMin--\yplusMaxMax), which keeps the bulk of the boundary layer inside the log-law region where the wall functions apply. On design~\finalId, \yplusFinalLogLawPct\% of the total wetted area lies in $30\le y^+\le 300$ (5th/50th/95th area-weighted percentiles \yplusFinalPfive/\yplusFinalPfifty/\yplusFinalPnintyfive), with only \yplusFinalBelowThirtyPct\% below 30 (confined to narrow strips along the leading edge and nose tip, down to \yplusFinalMin) and \yplusFinalAboveThreeHundredPct\% above 300 (mainly on the layer-free base strip, which covers \yplusFinalBaseAreaPct\% of the wetted area at an average $y^+$ of \yplusFinalBaseAvg, and isolated wing--fuselage/boattail junction cells up to \yplusFinalMax). The level-4 mesh for design~\finalId{} has \gridCellsFour{} cells.
+The mesh is built with \texttt{snappyHexMesh} in a box from $x=-3.33$ to $20$~m, $y=0$ to 10~m, and $z=\pm10$~m. The background cells are 0.556~m cubes. A refinement box that encloses the shocks and the near wake ($-0.5\le x\le 4.2$~m, $0\le y\le 1.6$~m, $|z|\le 1.2$~m) is refined four levels, to 35~mm, and a second level-6 box (8.7~mm) surrounds the exhaust plume from 50~mm ahead of the base to 1.0~m downstream with a half-width of 0.15~m. Surface cells are 8.7~mm to 4.3~mm (refinement levels 6 and 7), and 5 prism layers grow from a first-layer thickness of 0.8~mm at a ratio of 1.2 on the wing and fuselage walls, while a narrow boattail strip immediately adjacent to the exhaust rim is kept layer-free to avoid distorting the exit face. Across all designs the area-averaged $y^+$ is between 75 and 80 (local minima 5.6--11.6 and maxima 353--847), which keeps the bulk of the boundary layer inside the log-law region where the wall functions apply. On design~530, 97.6\% of the total wetted area lies in $30\le y^+\le 300$ (5th/50th/95th area-weighted percentiles 42.5/76.9/103.0), with only 2.3\% below 30 (confined to narrow strips along the leading edge and nose tip, down to 11.6) and 0.2\% above 300 (mainly on the layer-free base strip, which covers 0.3\% of the wetted area at an average $y^+$ of 260, and isolated wing--fuselage/boattail junction cells up to 527). The level-4 mesh for design~530 has 1{,}037{,}608 cells.
 
 \subsection{Force extraction and convergence}
-Pressure and viscous forces are integrated over the aircraft walls (excluding the exhaust patch) every time step, doubled for the full aircraft, and averaged over the last \tailPct\% of the time record. A run counts as converged when the linear drift of drag across that window is below \driftTol\% of its mean, with at least \minTailSamples{} samples in the window. All \nDesigns{} designs queued during the study completed and met the convergence criterion, with a maximum drag drift of \driftMax\% and a median of \driftMedian\%. The pitching moment is taken about the reference point of \cref{eq:trim}.
+Pressure and viscous forces are integrated over the aircraft walls (excluding the exhaust patch) every time step, doubled for the full aircraft, and averaged over the last 10\% of the time record. A run counts as converged when the linear drift of drag across that window is below 0.2\% of its mean, with at least 20 samples in the window. All 532 designs queued during the study completed and met the convergence criterion, with a maximum drag drift of 0.13\% and a median of 0.006\%. The pitching moment is taken about the reference point of \cref{eq:trim}.
 
 \subsection{Grid convergence}
-The grid study varies only the background cell count. The surface, box, and layer settings are relative to the background cells, so each step refines the whole mesh. Five levels were run on the final design (design~\finalId, \cref{tab:grid,fig:grid}). Drag falls by \gridDragOneToFive\% from level 1 to level 5, while lift varies by \gridLiftSpread\% across all five levels.
+The grid study varies only the background cell count. The surface, box, and layer settings are relative to the background cells, so each step refines the whole mesh. Five levels were run on the final design (design~530, \cref{tab:grid,fig:grid}). Drag falls by 9.0\% from level 1 to level 5, while lift varies by 4.1\% across all five levels.
 
 \begin{table}[htb]
 \centering
-\caption{Grid study on design~\finalId. Level 4 is used for all designs. The extrapolated values use levels 2, 4, and 5.}
+\caption{Grid study on design~530. Level 4 is used for all designs. The extrapolated values use levels 2, 4, and 5.}
 \label{tab:grid}
 \small
-\input{tables/tab_grid}
+\begin{tabular}{rrrrrr}
+\toprule
+Level & Background cells & Total cells & Drag, N & Lift, N & Wall time, h \\
+\midrule
+1 & $21\times9\times18$ & 226{,}578 & 133.82 & 205.67 & 0.30 \\
+2 & $28\times12\times24$ & 412{,}490 & 131.20 & 214.01 & 0.78 \\
+3 & $35\times15\times30$ & 663{,}178 & 126.38 & 208.06 & 0.99 \\
+\textbf{4} & $42\times18\times36$ & 1{,}037{,}608 & 125.52 & 207.92 & 2.43 \\
+5 & $63\times27\times54$ & 2{,}853{,}031 & 122.82 & 206.87 & 8.86 \\
+\midrule
+Extrapolated & & & 120.93 & 206.69 & \\
+\bottomrule
+\end{tabular}
 \end{table}
 
 \begin{figure}[htb]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_grid.pdf}
-\caption{Drag and lift of design~\finalId{} against total cell count.}
+\caption{Drag and lift of design~530 against total cell count.}
 \label{fig:grid}
 \end{figure}
 
-The discretization uncertainty is estimated with the grid convergence index (GCI) procedure of Celik et al.~\cite{celik2008} on levels 2, 4, and 5, which step the background grid by $1.50\times$ at each transition and give effective refinement ratios of \gridRthreetwo{} and \gridRtwoone{} (both above the $1.3$ minimum recommended by Celik et al.~\cite{celik2008}). For drag the apparent order is \gridDragP, close to the formal second order of the scheme; Richardson extrapolation places the grid-independent drag at \gridDragExt~N, \gridDragDev\% below level 4, with a GCI of \gridDragGCImed\% on level 4 (\gridDragGCIfine\% on level 5). Fixing the order at 2 gives a more conservative GCI of \gridDragGCImedPtwo\% on level 4 and \gridDragGCIfinePtwo\% on level 5. Lift is converged to within \gridLiftGCImed\% on level 4 (\gridLiftGCIfine\% on level 5). Level 4 was chosen because level 5 changes drag by \gridDragFourToFive\% at \gridTimeRatio{} times the wall time. The optimizer ranks designs against each other, and a mesh error of this size that is similar for neighboring designs moves the drag of all of them together; the absolute drag values carry the uncertainty above.
+The discretization uncertainty is estimated with the grid convergence index (GCI) procedure of Celik et al.~\cite{celik2008} on levels 2, 4, and 5, which step the background grid by $1.50\times$ at each transition and give effective refinement ratios of 1.360 and 1.401 (both above the $1.3$ minimum recommended by Celik et al.~\cite{celik2008}). For drag the apparent order is 2.62, close to the formal second order of the scheme; Richardson extrapolation places the grid-independent drag at 120.9~N, 3.80\% below level 4, with a GCI of 4.57\% on level 4 (1.93\% on level 5). Fixing the order at 2 gives a more conservative GCI of 6.7\% on level 4 and 2.8\% on level 5. Lift is converged to within 0.74\% on level 4 (0.10\% on level 5). Level 4 was chosen because level 5 changes drag by 2.19\% at 3.65 times the wall time. The optimizer ranks designs against each other, and a mesh error of this size that is similar for neighboring designs moves the drag of all of them together; the absolute drag values carry the uncertainty above.
 
 \subsection{Parallel performance and cost}
-The solver time for design~\finalId{} was measured on \coresMin{} to \coresMax{} MPI ranks on shared cluster nodes (\cref{fig:cores}). Relative to \coresMin{} ranks (\solveTimeTen~h), the parallel efficiency is \effFifty\% at \coresChosen{} ranks (\solveTimeFifty~h, \speedupFifty$\times$ speedup) and \effSixty\% at \coresMax{} ranks (\solveTimeSixty~h), with scatter between neighboring rank counts reflecting node-to-node contention and cache effects on shared nodes. Every design was run on \coresChosen{} ranks as a balance between single-case turnaround and cluster queue throughput. A design took \wallPerCase~h of wall time on average (\wallPerCaseMin{} to \wallPerCaseMax~h) including meshing, or about \coreHoursPerCase{} core-hours, and the whole study of \nDesigns{} designs used \coreHours{} core-hours.
+The solver time for design~530 was measured on 10 to 60 MPI ranks on shared cluster nodes (\cref{fig:cores}). Relative to 10 ranks (9.3~h), the parallel efficiency is 84\% at 50 ranks (2.2~h, 4.2$\times$ speedup) and 93\% at 60 ranks (1.7~h), with scatter between neighboring rank counts reflecting node-to-node contention and cache effects on shared nodes. Every design was run on 50 ranks as a balance between single-case turnaround and cluster queue throughput. A design took 3.2~h of wall time on average (1.7 to 6.1~h) including meshing, or about 159 core-hours, and the whole study of 532 designs used 84{,}833 core-hours.
 
 \begin{figure}[htb]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_cores.pdf}
-\caption{Solver wall time and parallel efficiency (relative to \coresMin{} ranks) for design~\finalId.}
+\caption{Solver wall time and parallel efficiency (relative to 10 ranks) for design~530.}
 \label{fig:cores}
 \end{figure}
 
@@ -189,50 +210,60 @@ The solver time for design~\finalId{} was measured on \coresMin{} to \coresMax{}
 \label{sec:method}
 
 \subsection{Initial sample}
-The initial sample is a Latin hypercube~\cite{mckay1979} of \nLHS{} designs over the unit cube of the \nVars{} scaled variables, generated with SciPy~\cite{virtanen2020} and improved by random coordinate swaps that lower the centered $L_2$ discrepancy. Its discrepancy is \cdLHS, against a mean of \cdRandom{} for \nRandomCD{} uniform random samples of the same size. All variables are scaled to $[0,1]$ before fitting.
+The initial sample is a Latin hypercube~\cite{mckay1979} of 512 designs over the unit cube of the 14 scaled variables, generated with SciPy~\cite{virtanen2020} and improved by random coordinate swaps that lower the centered $L_2$ discrepancy. Its discrepancy is 0.0133, against a mean of 0.0391 for 20 uniform random samples of the same size. All variables are scaled to $[0,1]$ before fitting.
 
 \subsection{Gaussian-process surrogates}
 Lift, drag, and the pitching moment about the reference point each get their own Gaussian-process (GP) model~\cite{rasmussen2006}, fitted with scikit-learn~\cite{pedregosa2011} to outputs normalized to zero mean and unit variance. The covariance is a Mat\'ern kernel with $\nu=5/2$ and one length scale per variable, plus a white-noise term:
 \begin{equation}
 k(\mathbf{x},\mathbf{x}') = \sigma_f^2\left(1+\sqrt5\,r+\tfrac53 r^2\right)e^{-\sqrt5\,r} + \sigma_n^2\,\delta_{\mathbf{x}\mathbf{x}'},
-\qquad r^2=\sum_{i=1}^{\nVars}\frac{(x_i-x_i')^2}{\ell_i^2}.
+\qquad r^2=\sum_{i=1}^{14}\frac{(x_i-x_i')^2}{\ell_i^2}.
 \end{equation}
-The length scales are bounded to $[0.01,\lengthMax]$; a length scale at the upper bound means the output does not depend on that variable. The noise term lets the model smooth the small run-to-run scatter that the convergence tolerance leaves in the forces. Hyperparameters maximize the log marginal likelihood, with \nRestarts{} random restarts. The GP returns a predictive mean $\mu$ and standard deviation $\sigma$ at any design.
+The length scales are bounded to $[0.01,100]$; a length scale at the upper bound means the output does not depend on that variable. The noise term lets the model smooth the small run-to-run scatter that the convergence tolerance leaves in the forces. Hyperparameters maximize the log marginal likelihood, with 10 random restarts. The GP returns a predictive mean $\mu$ and standard deviation $\sigma$ at any design.
 
-Each model is checked by \nFolds-fold cross-validation (CV). The scores are the coefficient of determination $R^2$, the root-mean-square error (RMSE), and the fraction of designs whose CFD value falls inside the $\mu\pm2\sigma$ interval predicted without them. As a baseline, a full quadratic response surface (\nQuadTerms{} terms) is fitted by least squares on the same folds.
+Each model is checked by 5-fold cross-validation (CV). The scores are the coefficient of determination $R^2$, the root-mean-square error (RMSE), and the fraction of designs whose CFD value falls inside the $\mu\pm2\sigma$ interval predicted without them. As a baseline, a full quadratic response surface (120 terms) is fitted by least squares on the same folds.
 
 \subsection{Constraint margins}
-The optimizer works on the surrogates, so a design that meets a constraint only at the predicted mean has about even odds of failing it in CFD. Each constraint is therefore applied at $\mu\pm n_\sigma\sigma$ with $n_\sigma=\nSigma$, on the side that makes it harder to satisfy: $\mu_L - n_\sigma\sigma_L \ge W$ and $\mu_D + n_\sigma\sigma_D \le D_{max}$. The trim position combines two models. Its standard deviation follows from first-order propagation through \cref{eq:trim}, treating the lift and moment errors as independent:
+The optimizer works on the surrogates, so a design that meets a constraint only at the predicted mean has about even odds of failing it in CFD. Each constraint is therefore applied at $\mu\pm n_\sigma\sigma$ with $n_\sigma=2$, on the side that makes it harder to satisfy: $\mu_L - n_\sigma\sigma_L \ge W$ and $\mu_D + n_\sigma\sigma_D \le D_{max}$. The trim position combines two models. Its standard deviation follows from first-order propagation through \cref{eq:trim}, treating the lift and moment errors as independent:
 \begin{equation}
 \sigma_{x}^2 = \left(\frac{\sigma_M}{\mu_L\,\bar c}\right)^2 + \left(\frac{\mu_M\,\sigma_L}{\mu_L^2\,\bar c}\right)^2,
 \end{equation}
-and the whole interval $x_{trim}/\bar c \pm n_\sigma\sigma_x$ must lie inside the band of \cref{eq:cg}. The trailing-edge sweep and box limits are exact functions of the variables and need no margin. The objective is the predicted mean drag plus a penalty of $P=\penaltyN$~N per unit of normalized constraint violation, where each violation is divided by its limit (or by the band width for the trim constraint).
+and the whole interval $x_{trim}/\bar c \pm n_\sigma\sigma_x$ must lie inside the band of \cref{eq:cg}. The trailing-edge sweep and box limits are exact functions of the variables and need no margin. The objective is the predicted mean drag plus a penalty of $P=10^{4}$~N per unit of normalized constraint violation, where each violation is divided by its limit (or by the band width for the trim constraint).
 
 \subsection{Batch infill}
-The penalized objective is minimized with differential evolution~\cite{storn1997} (SciPy implementation, population \dePop, at most \deMaxIter{} generations, Latin hypercube initialization, tolerance $10^{-8}$, deferred updating, and \texttt{polish=False} to omit gradient-based local refinement). Each round proposes \nBatch{} designs. The first comes from a plain run; each later run adds a penalty that grows linearly when a design is closer than \minDist{} (in scaled variables) to a design already picked in that round, so the batch spreads over separate basins or along a valley instead of repeating one point. The \nBatch{} designs are run in CFD, appended to the data, and all three models are refitted before the next round. The models trained on the initial sample already achieved CV $R^2$ above \stopRtwo\% on all three outputs, so \nRounds{} rounds of batch infill were run to refine the surrogate around the feasible minimum and drive down the cruise drag. Unlike expected-improvement infill~\cite{jones1998,forrester2009}, this scheme does not reward exploration directly; the batch spacing and the margins on the constraints are the only terms that keep it away from poorly sampled regions.
+The penalized objective is minimized with differential evolution~\cite{storn1997} (SciPy implementation, population 210, at most 300 generations, Latin hypercube initialization, tolerance $10^{-8}$, deferred updating, and \texttt{polish=False} to omit gradient-based local refinement). Each round proposes 5 designs. The first comes from a plain run; each later run adds a penalty that grows linearly when a design is closer than 0.15 (in scaled variables) to a design already picked in that round, so the batch spreads over separate basins or along a valley instead of repeating one point. The 5 designs are run in CFD, appended to the data, and all three models are refitted before the next round. The models trained on the initial sample already achieved CV $R^2$ above 98.5\% on all three outputs, so 4 rounds of batch infill were run to refine the surrogate around the feasible minimum and drive down the cruise drag. Unlike expected-improvement infill~\cite{jones1998,forrester2009}, this scheme does not reward exploration directly; the batch spacing and the margins on the constraints are the only terms that keep it away from poorly sampled regions.
 
 \section{Results}
 \label{sec:results}
 
 \subsection{The initial sample}
-\Cref{fig:dse} shows lift against drag for every design. The initial sample covers lift from \liftMinLHS{} to \liftMaxLHS~N because incidence and twist dominate lift, and most of it misses at least one constraint: \pctLHSLift\% of the \nLHS{} samples meet the lift constraint, \pctLHSDrag\% the drag limit, \pctLHSCG\% the trim band, and \pctLHSTE\% the trailing-edge sweep limit. Only \nFeasLHS{} of the \nLHS{} samples meet all four, and the best of them (design~\lhsBestId) has \lhsBestDrag~N of drag.
+\Cref{fig:dse} shows lift against drag for every design. The initial sample covers lift from -1706 to 3661~N because incidence and twist dominate lift, and most of it misses at least one constraint: 63\% of the 512 samples meet the lift constraint, 62\% the drag limit, 27\% the trim band, and 19\% the trailing-edge sweep limit. Only 8 of the 512 samples meet all four, and the best of them (design~358) has 195.1~N of drag.
 
 \begin{figure}[htb]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_dse.pdf}
-\caption{Lift against drag for all \nDesigns{} designs. Dashed lines are the lift and drag constraints; circled designs also meet the trim and trailing-edge sweep constraints. The right panel enlarges the box in the left panel.}
+\caption{Lift against drag for all 532 designs. Dashed lines are the lift and drag constraints; circled designs also meet the trim and trailing-edge sweep constraints. The right panel enlarges the box in the left panel.}
 \label{fig:dse}
 \end{figure}
 
 \subsection{Surrogate accuracy}
-\Cref{tab:cv,fig:cv} give the CV scores of the final models, trained on all \nDesigns{} completed designs. The GP reaches $R^2$ of \cvRtwoLift\% for lift, \cvRtwoDrag\% for drag, and \cvRtwoMoment\% for the pitching moment. The drag RMSE is \cvRMSEDrag~N, \cvRMSEpctDrag\% of the standard deviation of drag in the data. The quadratic surface does worse on every output (\cvQuadRtwoLift\%, \cvQuadRtwoDrag\%, and \cvQuadRtwoMoment\%). The predictive intervals are close to calibrated: \cvCoverLift\%, \cvCoverDrag\%, and \cvCoverMoment\% of the held-out CFD values lie inside $\pm2\sigma$, against 95\% for a Gaussian. Evaluating the same 5-fold cross-validation strictly on the \nLHS{} Latin hypercube designs (excluding the clustered infill points) gives nearly identical global scores---$R^2$ of \cvLHSRtwoLift\%, \cvLHSRtwoDrag\%, and \cvLHSRtwoMoment\% (RMSE \cvLHSRMSELift~N, \cvLHSRMSEDrag~N, and \cvLHSRMSEMoment~N\,m)---confirming that the combined CV is not inflated by infill clustering.
+\Cref{tab:cv,fig:cv} give the CV scores of the final models, trained on all 532 completed designs. The GP reaches $R^2$ of 99.88\% for lift, 99.02\% for drag, and 98.95\% for the pitching moment. The drag RMSE is 6.66~N, 9.9\% of the standard deviation of drag in the data. The quadratic surface does worse on every output (99.62\%, 98.33\%, and 97.73\%). The predictive intervals are close to calibrated: 94.9\%, 91.7\%, and 92.9\% of the held-out CFD values lie inside $\pm2\sigma$, against 95\% for a Gaussian. Evaluating the same 5-fold cross-validation strictly on the 512 Latin hypercube designs (excluding the clustered infill points) gives nearly identical global scores---$R^2$ of 99.87\%, 98.90\%, and 98.95\% (RMSE 32.60~N, 6.73~N, and 20.37~N\,m)---confirming that the combined CV is not inflated by infill clustering.
 
 \begin{table}[htb]
 \centering
 \caption{Five-fold cross-validation of the final surrogates.}
 \label{tab:cv}
 \small
-\input{tables/tab_cv}
+\begin{tabular}{lrrrrr}
+\toprule
+ & \multicolumn{3}{c}{Gaussian process} & \multicolumn{2}{c}{Quadratic} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+Output & $R^2$ & RMSE & Within $2\sigma$, \% & $R^2$ & RMSE \\
+\midrule
+Lift, N & 0.9988 & 31.99 & 94.9 & 0.9962 & 56.09 \\
+Drag, N & 0.9902 & 6.66 & 91.7 & 0.9833 & 8.71 \\
+Pitching moment, N m & 0.9895 & 20.01 & 92.9 & 0.9773 & 29.48 \\
+\bottomrule
+\end{tabular}
 \end{table}
 
 \begin{figure}[htb]
@@ -244,31 +275,48 @@ The penalized objective is minimized with differential evolution~\cite{storn1997
 
 \subsection{Infill history}
 \label{sec:history}
-\Cref{fig:history} follows the \nRounds{} infill rounds. The CV $R^2$ of the models trained on the initial sample alone is already \cvRtwoLiftStateA\% for lift, \cvRtwoDragStateA\% for drag, and \cvRtwoMomentStateA\% for the moment, and remains near 99\% throughout the infill rounds. Every one of the \nInfill{} infill candidates met all four constraints in CFD, with trailing-edge sweeps of at most \infillTEmax$^\circ$. The best feasible drag fell from \lhsBestDrag~N in the initial sample to \bestAfterRoundA~N after round~1, \bestAfterRoundB~N after round~2, \bestAfterRoundC~N after round~3, and \bestAfterRoundD~N after round~\nRounds. In round~1, the candidates carried relatively high lift (\roundOneLiftMin{} to \roundOneLiftMax~N) because local lift and moment uncertainties were still large, so the $2\sigma$ trim-position margin favored higher lift where the propagated CG uncertainty $\sigma_x \propto 1/L$ is smaller. Once those points reduced the local surrogate uncertainty, rounds~2 to \nRounds{} lowered lift toward the \weightN~N weight limit (\lateLiftMin{} to \lateLiftMax~N) and drove drag down to \lateDragMin{}--\lateDragMax~N.
+\Cref{fig:history} follows the 4 infill rounds. The CV $R^2$ of the models trained on the initial sample alone is already 99.88\% for lift, 98.94\% for drag, and 98.95\% for the moment, and remains near 99\% throughout the infill rounds. Every one of the 20 infill candidates met all four constraints in CFD, with trailing-edge sweeps of at most 35.0$^\circ$. The best feasible drag fell from 195.1~N in the initial sample to 147.6~N after round~1, 134.9~N after round~2, 129.4~N after round~3, and 125.5~N after round~4. In round~1, the candidates carried relatively high lift (327 to 606~N) because local lift and moment uncertainties were still large, so the $2\sigma$ trim-position margin favored higher lift where the propagated CG uncertainty $\sigma_x \propto 1/L$ is smaller. Once those points reduced the local surrogate uncertainty, rounds~2 to 4 lowered lift toward the 196.2~N weight limit (202 to 232~N) and drove drag down to 125.5--136.2~N.
 
-The right panel of \cref{fig:history} and \cref{tab:rounds} compare each candidate's CFD result with the prediction of the model that proposed it. Across all \nCandDrag{} candidates the CFD value lies within $\pm2\sigma$ of that prediction for \zWithinTwoLift\% of the lift values, \zWithinTwoDrag\% of the drag values, and \zWithinTwoMoment\% of the moments; the single outlier beyond $2\sigma$ is design~513 in round~1 (\zMaxAbsDrag$\,\sigma$ in drag). Mean standardized errors are small: CFD drag was higher than predicted for \nPositiveDrag{} of the \nCandDrag{} candidates, by \zMeanAbsDrag$\,\sigma$ on average, and CFD lift was lower than predicted by \zMeanAbsLift$\,\sigma$ on average. Across all \nCandDrag{} out-of-sample infill evaluations, the prediction RMSE is \oosRMSEDrag~N (MAE \oosMAEDrag~N) for drag, \oosRMSELift~N for lift, and \oosRMSEMoment~N\,m for pitching moment---substantially tighter than the global LHS RMSE because the surrogate is locally refined around the optimum. Because the $2\sigma$ margins absorbed the remaining prediction error, every infill candidate stayed feasible in CFD.
+The right panel of \cref{fig:history} and \cref{tab:rounds} compare each candidate's CFD result with the prediction of the model that proposed it. Across all 20 candidates the CFD value lies within $\pm2\sigma$ of that prediction for 100\% of the lift values, 95\% of the drag values, and 100\% of the moments; the single outlier beyond $2\sigma$ is design~513 in round~1 (2.5$\,\sigma$ in drag). Mean standardized errors are small: CFD drag was higher than predicted for 11 of the 20 candidates, by 0.22$\,\sigma$ on average, and CFD lift was lower than predicted by 0.14$\,\sigma$ on average. Across all 20 out-of-sample infill evaluations, the prediction RMSE is 4.87~N (MAE 2.40~N) for drag, 11.74~N for lift, and 8.90~N\,m for pitching moment---substantially tighter than the global LHS RMSE because the surrogate is locally refined around the optimum. Because the $2\sigma$ margins absorbed the remaining prediction error, every infill candidate stayed feasible in CFD.
 
-Refitting the models offline on the data available before each round and rerunning differential evolution places \reproNvalley{} of the \reproN{} proposed candidates in the same feasible valley at scaled distances of \reproValleyMin{} to \reproValleyMax{} (median \reproDistMedianTwo, comparable to the \minDist{} batch-spacing radius), with \reproNoutlier{} round-3 run stalling in a secondary basin at distance \reproOutlierMax. These offsets stem from non-convex GP marginal-likelihood restarts across platforms, the flat feasible valley near the active constraints, and the use of \texttt{polish=False} in differential evolution; enabling local gradient-based polishing (such as L-BFGS-B) or multi-start restarts (as used in \cref{sec:discussion}) would tighten repeatability and avoid occasional suboptimal stalls. The designs listed in \cref{tab:rounds} are the ones that were run.
+Refitting the models offline on the data available before each round and rerunning differential evolution places 19 of the 20 proposed candidates in the same feasible valley at scaled distances of 0.07 to 0.22 (median 0.14, comparable to the 0.15 batch-spacing radius), with 1 round-3 run stalling in a secondary basin at distance 1.25. These offsets stem from non-convex GP marginal-likelihood restarts across platforms, the flat feasible valley near the active constraints, and the use of \texttt{polish=False} in differential evolution; enabling local gradient-based polishing (such as L-BFGS-B) or multi-start restarts (as used in \cref{sec:discussion}) would tighten repeatability and avoid occasional suboptimal stalls. The designs listed in \cref{tab:rounds} are the ones that were run.
 
 \begin{figure}[htb]
 \centering
 \includegraphics[width=\textwidth]{figures/fig_history.pdf}
-\caption{Infill history. Left: best CFD drag among designs that meet all constraints, with the number of feasible designs added in each round. Middle: CV $R^2$ of the models trained on the data available after each round (round 0 is the initial sample; solid lines evaluate all designs, dashed lines evaluate the \nLHS{} initial LHS designs only). Right: standardized error of each candidate's prediction, made by the model that proposed it; the shaded band is $\pm2$.}
+\caption{Infill history. Left: best CFD drag among designs that meet all constraints, with the number of feasible designs added in each round. Middle: CV $R^2$ of the models trained on the data available after each round (round 0 is the initial sample; solid lines evaluate all designs, dashed lines evaluate the 512 initial LHS designs only). Right: standardized error of each candidate's prediction, made by the model that proposed it; the shaded band is $\pm2$.}
 \label{fig:history}
 \end{figure}
 
 \subsection{Final design}
-Design~\finalId{} (round~\finalRound) has the lowest drag of the \nFeasTotal{} feasible designs: \finalDrag~N, \dragReduction\% less than the best design of the initial sample and \finalThrustFrac\% of the available thrust. \Cref{tab:compare} compares the two. Its lift of \finalLift~N meets the weight with a small margin, its trim position is \finalTrimCG$\,\bar c$, and its trailing-edge sweeps are \finalTEone$^\circ$ and \finalTEtwo$^\circ$. Pressure drag drops by \pressDragReduction\% (\lhsBestPressDrag{} to \finalPressDrag~N) whereas viscous drag falls by \viscDragReduction\% (\lhsBestViscDrag{} to \finalViscDrag~N), shifting the cruise drag balance from wave-dominated (\lhsBestViscousPct\% viscous on design~\lhsBestId) to skin-friction-dominated (\finalViscousPct\% viscous on design~\finalId). The larger pressure-drag reduction follows from supersonic wave-drag scaling: zero-lift wave drag grows roughly as $(t/c)^2$ and rises sharply as a leading edge approaches the Mach cone, so thinning the wing sections toward their lower bounds, shrinking wing volume, raising the outboard leading-edge sweep from \lhsBestSweepTwo$^\circ$ (just behind the \sweepSubsonicLE$^\circ$ Mach line) to \finalSweepTwo$^\circ$, and trimming excess lift (\lhsBestLift{} to \finalLift~N) cut pressure drag in half. Viscous drag, by contrast, scales nearly linearly with wetted surface area, so the \srefReduction\% reduction in reference area (\lhsBestSref{} to \finalSref~m$^2$, accompanied by a shorter fuselage from \lhsBestFuseLen{} to \finalFuseLen~m as $c_r$ shrinks) yields a matching \viscDragReduction\% drop in skin friction. Because drag falls much faster than lift, the lift-to-drag ratio increases from \lhsBestLD{} to \finalLD. For the same physical reasons---wave drag $\propto (t/c)^2$ and skin friction $\propto S_{ref}$---the optimizer pushes thickness and area downward until the lift limit, aft trim-CG limit, and $|\Lambda_{TE}|\le\teSweepMax^\circ$ trailing-edge sweep constraints arrest further reduction; \nAtBound{} of the \nVars{} variables sit within \boundTol\% of their lower bound (\listAtLower), so the bounds set before the optimization limit the design alongside the aerodynamic and geometric constraints.
+Design~530 (round~4) has the lowest drag of the 28 feasible designs: 125.5~N, 35.7\% less than the best design of the initial sample and 37\% of the available thrust. \Cref{tab:compare} compares the two. Its lift of 207.9~N meets the weight with a small margin, its trim position is 0.393$\,\bar c$, and its trailing-edge sweeps are -34.3$^\circ$ and 34.8$^\circ$. Pressure drag drops by 51\% (105.8 to 52.3~N) whereas viscous drag falls by 18\% (89.3 to 73.2~N), shifting the cruise drag balance from wave-dominated (46\% viscous on design~358) to skin-friction-dominated (58\% viscous on design~530). The larger pressure-drag reduction follows from supersonic wave-drag scaling: zero-lift wave drag grows roughly as $(t/c)^2$ and rises sharply as a leading edge approaches the Mach cone, so thinning the wing sections toward their lower bounds, shrinking wing volume, raising the outboard leading-edge sweep from 51.3$^\circ$ (just behind the 48.2$^\circ$ Mach line) to 66.0$^\circ$, and trimming excess lift (232.7 to 207.9~N) cut pressure drag in half. Viscous drag, by contrast, scales nearly linearly with wetted surface area, so the 18\% reduction in reference area (0.797 to 0.650~m$^2$, accompanied by a shorter fuselage from 1.88 to 1.63~m as $c_r$ shrinks) yields a matching 18\% drop in skin friction. Because drag falls much faster than lift, the lift-to-drag ratio increases from 1.19 to 1.66. For the same physical reasons---wave drag $\propto (t/c)^2$ and skin friction $\propto S_{ref}$---the optimizer pushes thickness and area downward until the lift limit, aft trim-CG limit, and $|\Lambda_{TE}|\le35^\circ$ trailing-edge sweep constraints arrest further reduction; 5 of the 14 variables sit within 3\% of their lower bound ($c_r$, $\lambda_2$, $b_2$, $(t/c)_r$, $(t/c)_k$), so the bounds set before the optimization limit the design alongside the aerodynamic and geometric constraints.
 
 \begin{table}[htb]
 \centering
 \caption{The best design of the initial sample against the final design, from CFD.}
 \label{tab:compare}
 \small
-\input{tables/tab_compare}
+\begin{tabular}{lrr}
+\toprule
+Quantity & Design 358 (best LHS) & Design 530 (final) \\
+\midrule
+Lift, N & 232.7 & 207.9 \\
+Drag, N & 195.1 & 125.5 \\
+Pressure drag, N & 105.8 & 52.3 \\
+Viscous drag, N & 89.3 & 73.2 \\
+$C_L$ & 0.0154 & 0.0169 \\
+$C_D$ & 0.0129 & 0.0102 \\
+$L/D$ & 1.19 & 1.66 \\
+$S_{ref}$, m$^2$ & 0.797 & 0.650 \\
+$\bar c$, m & 0.830 & 0.745 \\
+Semi-span, m & 0.593 & 0.561 \\
+Trim CG, fraction of $\bar c$ & 0.340 & 0.393 \\
+Drag / available thrust & 0.57 & 0.37 \\
+\bottomrule
+\end{tabular}
 \end{table}
 
-\Cref{fig:flow} shows the flow around design~\finalId, illustrating the drag breakdown in \cref{tab:compare}. On the upper surface, peak pressure is confined to the von K\'arm\'an nose tip and the wing--fuselage root leading edge, while the thin, subsonically swept double-wedge panels produce only mild leading-edge compression and a low-pressure expansion ridge along the crest. On the symmetry plane, the numerical schlieren and static pressure ratio show the attached conical nose shock, relatively weak wing-induced compression and expansion waves, the expansion around the aft boattail, the recompression shock at the base rim, and the supersonic exhaust plume exiting at $M_e=\exhMach$. The absence of strong wing shocks visually reflects why pressure drag has been reduced to \finalPressDrag~N, leaving boundary-layer skin friction over the wetted airframe as the largest drag component.
+\Cref{fig:flow} shows the flow around design~530, illustrating the drag breakdown in \cref{tab:compare}. On the upper surface, peak pressure is confined to the von K\'arm\'an nose tip and the wing--fuselage root leading edge, while the thin, subsonically swept double-wedge panels produce only mild leading-edge compression and a low-pressure expansion ridge along the crest. On the symmetry plane, the numerical schlieren and static pressure ratio show the attached conical nose shock, relatively weak wing-induced compression and expansion waves, the expansion around the aft boattail, the recompression shock at the base rim, and the supersonic exhaust plume exiting at $M_e=1.38$. The absence of strong wing shocks visually reflects why pressure drag has been reduced to 52.3~N, leaving boundary-layer skin friction over the wetted airframe as the largest drag component.
 
 \begin{figure}[htb]
 \centering
@@ -287,12 +335,12 @@ Design~\finalId{} (round~\finalRound) has the lowest drag of the \nFeasTotal{} f
 \includegraphics[width=\textwidth]{figures/flow_p_symmetry.png}
 \caption{Static pressure ratio $p/p_\infty$ on the symmetry plane.}
 \end{subfigure}
-\caption{Flow around design~\finalId{} at Mach~\machCruise{} and \altCruise~km.}
+\caption{Flow around design~530 at Mach~1.5 and 15~km.}
 \label{fig:flow}
 \end{figure}
 
 \subsection{Global sensitivity}
-Sobol' indices~\cite{sobol2001} measure how much of each output's variance over the design space comes from each variable. They are computed on the final GP means, with the sampling design and first-order estimator of Saltelli et al.~\cite{saltelli2010} and the total-order estimator of Jansen~\cite{jansen1999}, from \sobolN{} base samples (\sobolEvals{} surrogate evaluations per output) and \sobolBoot{} bootstrap resamples for 95\% confidence intervals. \Cref{fig:sobol} shows the total-order indices $S_T$, which include interactions. Lift and pitching moment are controlled by the wing incidence: $S_T$ of \sobolLiftTopA{} is \sobolLiftTopAVal{} for lift and \sobolMomentTopAVal{} for the moment, followed by the twist at the crank \sobolLiftTopB{} (\sobolLiftTopBVal{} and \sobolMomentTopBVal). The first-order indices of lift sum to \sobolLiftSumFirst, so interactions between variables are small. Drag is spread over more variables: \sobolDragTopA{} (\sobolDragTopAVal), \sobolDragTopB{} (\sobolDragTopBVal), and \sobolDragTopC{} (\sobolDragTopCVal) lead, and the four thickness variables together account for \sobolDragThick{} of drag variance and none of lift or moment variance. The incidence matters little for drag. For lift, \nInactiveLift{} variables have length scales at the upper bound, which agrees with their near-zero indices.
+Sobol' indices~\cite{sobol2001} measure how much of each output's variance over the design space comes from each variable. They are computed on the final GP means, with the sampling design and first-order estimator of Saltelli et al.~\cite{saltelli2010} and the total-order estimator of Jansen~\cite{jansen1999}, from 8{,}192 base samples (131{,}072 surrogate evaluations per output) and 500 bootstrap resamples for 95\% confidence intervals. \Cref{fig:sobol} shows the total-order indices $S_T$, which include interactions. Lift and pitching moment are controlled by the wing incidence: $S_T$ of $i_w$ is 0.81 for lift and 0.70 for the moment, followed by the twist at the crank $\varepsilon_1$ (0.14 and 0.16). The first-order indices of lift sum to 0.94, so interactions between variables are small. Drag is spread over more variables: $\lambda_1$ (0.28), $c_r$ (0.22), and $b_1$ (0.14) lead, and the four thickness variables together account for 0.08 of drag variance and none of lift or moment variance. The incidence matters little for drag. For lift, 4 variables have length scales at the upper bound, which agrees with their near-zero indices.
 
 \begin{figure}[htb]
 \centering
@@ -305,36 +353,80 @@ Sobol' indices~\cite{sobol2001} measure how much of each output's variance over 
 \label{sec:discussion}
 
 \subsection{What the constraint margin buys}
-To see what the margin does, the optimizer was run on the final surrogates with $n_\sigma=0$, 1, and 2 (keeping the best of five differential-evolution seeds at each setting), and the $n_\sigma=0$ and $n_\sigma=1$ optima were evaluated directly in CFD (\cref{tab:margin}). Without a margin, the optimizer finds a design with a predicted drag of \marginZeroDrag~N, but the prediction there is poor: $\pm\marginZeroDragSd$~N on drag and $\pm\marginZeroLiftSd$~N on lift. Under the GP's own Gaussian error model that design meets the lift constraint with probability \marginZeroPLift\% and lands inside the trim band with probability \marginZeroPCG\%. Direct CFD confirms the failure: the unmargined optimum produces \marginZeroCFDDrag~N of drag (almost eliminating the apparent \marginCost~N savings) while violating both the lift limit (\marginZeroCFDLift~N against \weightN~N) and the trim band (\marginZeroCFDCG$\,\bar c$ against \cgMax$\,\bar c$). The optimizer found an undersampled corner of the space and took the surrogate's optimism at face value.
+To see what the margin does, the optimizer was run on the final surrogates with $n_\sigma=0$, 1, and 2 (keeping the best of five differential-evolution seeds at each setting), and the $n_\sigma=0$ and $n_\sigma=1$ optima were evaluated directly in CFD (\cref{tab:margin}). Without a margin, the optimizer finds a design with a predicted drag of 114.1~N, but the prediction there is poor: $\pm12.4$~N on drag and $\pm62.5$~N on lift. Under the GP's own Gaussian error model that design meets the lift constraint with probability 52\% and lands inside the trim band with probability 24\%. Direct CFD confirms the failure: the unmargined optimum produces 123.8~N of drag (almost eliminating the apparent 9.1~N savings) while violating both the lift limit (173.7~N against 196.2~N) and the trim band (0.455$\,\bar c$ against 0.45$\,\bar c$). The optimizer found an undersampled corner of the space and took the surrogate's optimism at face value.
 
-With $n_\sigma=1$ the optimum moves back into the well-sampled region at a predicted \marginOneDrag$\pm$\marginOneDragSd~N, and CFD confirms it at \marginOneCFDDrag~N of drag, \marginOneCFDLift~N of lift, and \marginOneCFDCG$\,\bar c$ trim CG---all within $0.2\sigma$ of the GP prediction, feasible on every constraint, and \marginOneVsFinal~N below design~\finalId. With $n_\sigma=2$ the predicted optimum is \marginTwoDrag$\pm$\marginTwoDragSd~N, within \marginTwoVsFinal\% of design~\finalId. Together, these runs show that a $2\sigma$ margin was effective for keeping every infill candidate feasible while local uncertainty was still shrinking, whereas relaxing the margin to $1\sigma$ in a final polishing step can recover several newtons of drag once the surrogate is well converged around the optimum.
+With $n_\sigma=1$ the optimum moves back into the well-sampled region at a predicted 122.0$\pm$1.8~N, and CFD confirms it at 121.8~N of drag, 216.3~N of lift, and 0.408$\,\bar c$ trim CG---all within $0.2\sigma$ of the GP prediction, feasible on every constraint, and 3.7~N below design~530. With $n_\sigma=2$ the predicted optimum is 123.2$\pm$1.0~N, within -1.9\% of design~530. Together, these runs show that a $2\sigma$ margin was effective for keeping every infill candidate feasible while local uncertainty was still shrinking, whereas relaxing the margin to $1\sigma$ in a final polishing step can recover several newtons of drag once the surrogate is well converged around the optimum.
 
 \begin{table}[htb]
 \centering
 \caption{Single-design optimum on the final surrogates for three constraint margins: GP prediction (mean $\pm$ standard deviation) and CFD verification.}
 \label{tab:margin}
 \small
-\input{tables/tab_margin}
+\begin{tabular}{rrrrrrrrc}
+\toprule
+$n_\sigma$ & \multicolumn{2}{c}{Drag, N} & \multicolumn{2}{c}{Lift, N} & \multicolumn{2}{c}{Trim CG, $\bar c$} & \multicolumn{1}{c}{Moment, N m} & Feasible \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+ & GP & CFD & GP & CFD & GP & CFD & GP / CFD & (CFD) \\
+\midrule
+0 & $114.1\pm12.4$ & 123.8 & $199.6\pm62.5$ & 173.7 & $0.450\pm0.305$ & 0.455 & $-12.4$ / $-11.4$ & no \\
+1 & $122.0\pm1.8$ & 121.8 & $215.5\pm8.0$ & 216.3 & $0.415\pm0.035$ & 0.408 & $-10.2$ / $-9.1$ & yes \\
+2 & $123.2\pm1.0$ & -- & $205.5\pm4.3$ & -- & $0.403\pm0.020$ & -- & $-8.0\pm3.0$ & -- \\
+\bottomrule
+\end{tabular}
 \end{table}
 
 \subsection{Cost}
-The study used \coreHours{} core-hours for \nDesigns{} CFD runs, of which the \nInfill{} infill runs found every improvement over the initial sample. The GP fits and the optimizer runs took minutes on a desktop computer. For comparison, applying the same differential-evolution settings directly to CFD would require \dePop{} runs per generation. As a conservative lower bound, even \directDEGens{} generations (\directDEEvals{} evaluations, far short of convergence) would take about \directDECoreHoursK{} thousand core-hours, \directDERatio{} times the whole study; realistic convergence in \nVars{} constrained dimensions typically requires \directDEGensLow--\directDEGensHigh+ generations (\directDEEvalsLow--\directDEEvalsHigh+ CFD runs, or roughly \directDERatioLow--\directDERatioHigh{} times the study cost, and up to \directDEMaxRatio$\times$ at the \deMaxIter-generation cap used on the surrogates).
+The study used 84{,}833 core-hours for 532 CFD runs, of which the 20 infill runs found every improvement over the initial sample. The GP fits and the optimizer runs took minutes on a desktop computer. For comparison, applying the same differential-evolution settings directly to CFD would require 210 runs per generation. As a conservative lower bound, even 10 generations (2{,}100 evaluations, far short of convergence) would take about 335 thousand core-hours, 3.9 times the whole study; realistic convergence in 14 constrained dimensions typically requires 50--150+ generations (10{,}500--31{,}500+ CFD runs, or roughly 20--59 times the study cost, and up to 118$\times$ at the 300-generation cap used on the surrogates).
 
 \subsection{Limitations}
-The optimization uses one flight condition, so the design is not checked at lower Mach numbers, other altitudes, or other angles of attack. The fuselage cross-section and nose shape are fixed (only its length tracks the wing root trailing edge), and the air intake and vertical tail are absent; the exhaust jet is represented by a uniform supersonic boundary condition on the flat base. The grid study was done on the final design (design~\finalId), and its level-4 drag is about \gridDragDev\% above the extrapolated value, with a GCI of \gridDragGCImed\% (or \gridDragGCImedPtwo\% at fixed second order); the ranking of designs relies on this error being similar across the design space. The trim constraint assumes the center of gravity can be placed anywhere in the band, which depends on a component layout that does not exist yet. The constraint margins rely on the GP's Gaussian error model and on independent lift and moment errors. Across all \nDesigns{} cross-validated designs the standardized lift and pitching-moment residuals are negatively correlated ($\hat\rho_{LM}=\rhoLMcv$, and $\rhoLMoos$ on the \nInfill{} out-of-sample infill predictions), because unpredicted lift increments act aft of the \cgRef$\,\bar c$ reference point and simultaneously make $M_{ref}$ more negative. Including the correlation cross-term $-2\hat\rho_{LM}\mu_M\sigma_L\sigma_M/(\mu_L^3\bar c^2)$ in $\sigma_x^2$ reduces $\sigma_x$ by up to \sigxOverestMaxPct\% across rounds~2--4 (where $\mu_M<0$) and by at most \sigxOverestRonePct\% in round~1 (where $\mu_M\approx 0$), so the independence assumption erred slightly on the conservative side near the optimum rather than underestimating trim uncertainty.
+The optimization uses one flight condition, so the design is not checked at lower Mach numbers, other altitudes, or other angles of attack. The fuselage cross-section and nose shape are fixed (only its length tracks the wing root trailing edge), and the air intake and vertical tail are absent; the exhaust jet is represented by a uniform supersonic boundary condition on the flat base. The grid study was done on the final design (design~530), and its level-4 drag is about 3.80\% above the extrapolated value, with a GCI of 4.57\% (or 6.7\% at fixed second order); the ranking of designs relies on this error being similar across the design space. The trim constraint assumes the center of gravity can be placed anywhere in the band, which depends on a component layout that does not exist yet. The constraint margins rely on the GP's Gaussian error model and on independent lift and moment errors. Across all 532 cross-validated designs the standardized lift and pitching-moment residuals are negatively correlated ($\hat\rho_{LM}=-0.69$, and $-0.66$ on the 20 out-of-sample infill predictions), because unpredicted lift increments act aft of the 0.35$\,\bar c$ reference point and simultaneously make $M_{ref}$ more negative. Including the correlation cross-term $-2\hat\rho_{LM}\mu_M\sigma_L\sigma_M/(\mu_L^3\bar c^2)$ in $\sigma_x^2$ reduces $\sigma_x$ by up to 5.3\% across rounds~2--4 (where $\mu_M<0$) and by at most 0.5\% in round~1 (where $\mu_M\approx 0$), so the independence assumption erred slightly on the conservative side near the optimum rather than underestimating trim uncertainty.
 
 \section{Conclusions}
-A surrogate-based workflow was applied to the wing of a \massTO~kg supersonic UAV at Mach~\machCruise{} and \altCruise~km, with the fuselage boattail and supersonic exhaust plume modeled in RANS. Gaussian-process models of lift, drag, and pitching moment were fitted to \nLHS{} Latin hypercube designs and then refined with \nRounds{} rounds of \nBatch{} infill designs, for \nDesigns{} simulations in total. The final models predict held-out designs with $R^2$ of \cvRtwoLift\% (lift), \cvRtwoDrag\% (drag), and \cvRtwoMoment\% (pitching moment), better than a quadratic response surface on every output. The best design, number~\finalId, has \finalDrag~N of drag, \dragReduction\% below the best initial design, and meets all constraints in CFD. The gain comes from a smaller wing area, thinner sections, and higher outboard sweep, and \nAtBound{} of the \nVars{} variables ended within \boundTol\% of a lower bound, so the bounds limit this design alongside the constraints.
+A surrogate-based workflow was applied to the wing of a 20~kg supersonic UAV at Mach~1.5 and 15~km, with the fuselage boattail and supersonic exhaust plume modeled in RANS. Gaussian-process models of lift, drag, and pitching moment were fitted to 512 Latin hypercube designs and then refined with 4 rounds of 5 infill designs, for 532 simulations in total. The final models predict held-out designs with $R^2$ of 99.88\% (lift), 99.02\% (drag), and 98.95\% (pitching moment), better than a quadratic response surface on every output. The best design, number~530, has 125.5~N of drag, 35.7\% below the best initial design, and meets all constraints in CFD. The gain comes from a smaller wing area, thinner sections, and higher outboard sweep, and 5 of the 14 variables ended within 3\% of a lower bound, so the bounds limit this design alongside the constraints.
 
-Two results bear on the method itself. Constraints applied at two predictive standard deviations kept all \nInfillFeas{} infill candidates feasible in CFD, whereas an optimum found without a margin lies where the surrogate is uncertain (\marginZeroDragSd~N in drag) and fails both the lift (\marginZeroCFDLift~N) and trim (\marginZeroCFDCG$\,\bar c$) constraints in CFD while delivering \marginZeroCFDDrag~N of drag; once the local surrogate has converged, relaxing the margin to $1\sigma$ yields a CFD-verified feasible design at \marginOneCFDDrag~N. In round~1, the propagated trim-CG uncertainty naturally steered the optimizer toward higher lift before subsequent rounds lowered both lift and drag once local uncertainty shrank. Sobol' indices show that lift and pitching moment depend almost entirely on wing incidence and twist, and that drag depends on taper, root chord, and inboard span.
+Two results bear on the method itself. Constraints applied at two predictive standard deviations kept all 20 infill candidates feasible in CFD, whereas an optimum found without a margin lies where the surrogate is uncertain (12.4~N in drag) and fails both the lift (173.7~N) and trim (0.455$\,\bar c$) constraints in CFD while delivering 123.8~N of drag; once the local surrogate has converged, relaxing the margin to $1\sigma$ yields a CFD-verified feasible design at 121.8~N. In round~1, the propagated trim-CG uncertainty naturally steered the optimizer toward higher lift before subsequent rounds lowered both lift and drag once local uncertainty shrank. Sobol' indices show that lift and pitching moment depend almost entirely on wing incidence and twist, and that drag depends on taper, root chord, and inboard span.
 
-Future work follows directly from the limitations noted in \cref{sec:discussion}. On the vehicle side, the optimization should be extended to multi-point flight conditions with explicit longitudinal static-stability constraints ($C_{m_\alpha}<0$), revisited variable bounds where lower limits are currently active, and full geometric integration of the air intake, vertical tail, and internal component layout so that the trim band is derived rather than assumed. On the methodological side, four upgrades would improve efficiency and robustness: reparametrizing the trailing-edge sweep directly or using a constrained space-filling design of experiments to avoid the \pctLHSTEFail\% of initial Latin hypercube samples that violated the trailing-edge sweep limit; propagating correlated lift--moment prediction errors through a composite-function Bayesian optimization formulation; comparing the $n_\sigma$-margined infill against constrained expected improvement, adaptive mixture-of-experts/upper-trust-bound infill (SEGOMOE), or scalable trust-region searches (SCBO) using ARD-length-scale-weighted batch diversity; and adding local gradient-based polishing to the surrogate optimizer.
+Future work follows directly from the limitations noted in \cref{sec:discussion}. On the vehicle side, the optimization should be extended to multi-point flight conditions with explicit longitudinal static-stability constraints ($C_{m_\alpha}<0$), revisited variable bounds where lower limits are currently active, and full geometric integration of the air intake, vertical tail, and internal component layout so that the trim band is derived rather than assumed. On the methodological side, four upgrades would improve efficiency and robustness: reparametrizing the trailing-edge sweep directly or using a constrained space-filling design of experiments to avoid the 81\% of initial Latin hypercube samples that violated the trailing-edge sweep limit; propagating correlated lift--moment prediction errors through a composite-function Bayesian optimization formulation; comparing the $n_\sigma$-margined infill against constrained expected improvement, adaptive mixture-of-experts/upper-trust-bound infill (SEGOMOE), or scalable trust-region searches (SCBO) using ARD-length-scale-weighted batch diversity; and adding local gradient-based polishing to the surrogate optimizer.
 
 \appendix
 \section{Infill candidates}
 \label{app:rounds}
 \small
-\input{tables/tab_rounds}
+\begin{longtable}{rrrrrrrrc}
+\caption{Infill candidates: surrogate prediction (mean $\pm$ standard deviation) from the model trained before each round, against the CFD result.}\label{tab:rounds}\\
+\toprule
+Round & Design & \multicolumn{2}{c}{Drag, N} & \multicolumn{2}{c}{Lift, N} & \multicolumn{2}{c}{Moment, N m} & Feasible \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+ & & GP & CFD & GP & CFD & GP & CFD & \\
+\midrule
+\endfirsthead
+\toprule Round & Design & GP drag & CFD & GP lift & CFD & GP moment & CFD & Feasible \\ \midrule
+\endhead
+1 & 512 & $144.7\pm5.1$ & 147.7 & $346.8\pm21.2$ & 335.5 & $0.0\pm13.7$ & -8.4 & yes \\
+1 & 513 & $143.8\pm7.7$ & 163.3 & $562.4\pm31.2$ & 605.8 & $-2.9\pm20.5$ & -34.7 & yes \\
+1 & 514 & $144.6\pm5.3$ & 151.3 & $395.5\pm24.1$ & 382.2 & $0.1\pm15.2$ & -8.1 & yes \\
+1 & 515 & $143.7\pm5.1$ & 148.3 & $363.7\pm21.2$ & 359.2 & $-0.3\pm14.0$ & -13.5 & yes \\
+1 & 516 & $145.3\pm4.6$ & 147.6 & $324.2\pm18.1$ & 326.7 & $-0.8\pm12.6$ & -13.1 & yes \\
+\midrule
+2 & 517 & $135.8\pm1.9$ & 134.9 & $218.1\pm10.6$ & 202.5 & $-0.2\pm8.0$ & 4.3 & yes \\
+2 & 518 & $135.8\pm2.4$ & 136.1 & $215.5\pm9.5$ & 208.2 & $-1.1\pm7.5$ & 1.6 & yes \\
+2 & 519 & $136.1\pm2.6$ & 135.6 & $222.2\pm9.0$ & 212.7 & $-1.6\pm7.2$ & 3.1 & yes \\
+2 & 520 & $136.3\pm1.9$ & 135.3 & $221.6\pm9.8$ & 211.5 & $-1.2\pm7.4$ & 2.0 & yes \\
+2 & 521 & $136.9\pm2.4$ & 136.2 & $230.5\pm10.8$ & 226.2 & $-1.8\pm7.6$ & 1.8 & yes \\
+\midrule
+3 & 522 & $131.0\pm1.2$ & 129.8 & $223.0\pm5.0$ & 223.0 & $-9.6\pm3.6$ & -8.1 & yes \\
+3 & 523 & $131.3\pm2.1$ & 132.9 & $230.0\pm8.8$ & 232.4 & $-4.1\pm5.6$ & -2.4 & yes \\
+3 & 524 & $130.8\pm1.6$ & 131.7 & $217.2\pm6.9$ & 217.3 & $-6.8\pm4.7$ & -4.9 & yes \\
+3 & 525 & $130.2\pm1.5$ & 129.4 & $212.9\pm7.0$ & 214.4 & $-5.1\pm4.9$ & -4.7 & yes \\
+3 & 526 & $130.9\pm2.0$ & 130.3 & $217.0\pm8.6$ & 217.3 & $-2.4\pm5.8$ & -1.2 & yes \\
+\midrule
+4 & 527 & $127.2\pm1.2$ & 127.6 & $213.2\pm3.2$ & 216.7 & $-9.4\pm2.2$ & -11.3 & yes \\
+4 & 528 & $126.6\pm1.2$ & 126.3 & $206.6\pm4.7$ & 206.2 & $-7.9\pm3.5$ & -6.1 & yes \\
+4 & 529 & $125.7\pm1.0$ & 126.4 & $208.7\pm2.9$ & 206.8 & $-11.4\pm2.1$ & -9.9 & yes \\
+4 & 530 & $126.7\pm1.2$ & 125.5 & $208.4\pm4.7$ & 207.9 & $-8.6\pm3.2$ & -6.7 & yes \\
+4 & 531 & $126.4\pm0.9$ & 127.1 & $203.8\pm3.4$ & 207.2 & $-9.0\pm2.4$ & -12.1 & yes \\
+\bottomrule
+\end{longtable}
 \normalsize
 
 \section*{Funding Sources}
@@ -343,9 +435,6 @@ Future work follows directly from the limitations noted in \cref{sec:discussion}
 \section*{Acknowledgments}
 The author thanks Prof.~J.-P.~Hickey for advising this work. Computations were run on the Nibi cluster of the Digital Research Alliance of Canada. \placeholder{Add a brief description of any AI assistance used in writing or figure preparation, if applicable.}
 
-\ifdefined\usenewaiaa\else
-  \bibliographystyle{aiaa}
-\fi
 \bibliography{references}
 
 \end{document}
